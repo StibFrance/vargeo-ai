@@ -228,7 +228,7 @@ function inputRows(r:AdvancedInput,key:string,count:number): string[][] {
   if(rows.length>500||rows.some(x=>x.length!==count||x.some(y=>!y))) throw new Error("Format invalide : "+key+" ("+count+" colonnes attendues).");
   return rows;
 }
-function advanced(method:string,limits:string,outputs:Record<string,unknown>) {
+function advanced<T extends Record<string,unknown>>(method:string,limits:string,outputs:T) {
   return {method,calculation_scope:"Pré-dimensionnement analytique ; revue indépendante requise",...outputs,engineering_note:limits};
 }
 function calcEarthPressure(r:AdvancedInput) {
@@ -343,7 +343,7 @@ function intInput(r:AdvancedInput,key:string,min:number,max:number) {
 }
 function calcSlopeSearch(r:AdvancedInput) {
   const terrain=inputRows(r,"terrain",2).map(([x,y])=>({x:requiredNumber(x,"Abscisse",-100000,100000),y:requiredNumber(y,"Altitude",-100000,100000)}));
-  if(terrain.length<2||terrain.length>100||terrain.some((p,i)=>i>0&&p.x<=terrain[i-1].x)) throw new Error("Profil : 2 à 100 points, abscisses strictement croissantes.");
+  if(terrain.length<2||terrain.length>35||terrain.some((p,i)=>i>0&&p.x<=terrain[i-1].x)) throw new Error("Profil : 2 à 35 points, abscisses strictement croissantes.");
   const gd=num(r,"gamma",0,40,true),gs=num(r,"gammaSat",GW,40,true),phi=num(r,"phi",0,50),c=num(r,"c",0,1e6),water=num(r,"waterElevation",-100000,100000),floor=num(r,"minBase",-100000,100000);
   const grid=intInput(r,"grid",10,25),ns=intInput(r,"sliceCount",20,100),tanPhi=Math.tan(rad(phi));
   if(gs<gd) throw new Error("Poids volumique saturé inférieur au poids volumique hors nappe.");
@@ -358,7 +358,7 @@ function calcSlopeSearch(r:AdvancedInput) {
     return terrain[terrain.length-1].y;
   };
   const endpoints=Array.from(new Set([...terrain.map(p=>p.x),...Array.from({length:grid},(_,i)=>xmin+(xmax-xmin)*i/(grid-1))])).sort((a,b)=>a-b);
-  if(endpoints.length>125) throw new Error("Trop de positions de recherche.");
+  if(endpoints.length>60) throw new Error("Trop de positions de recherche.");
   type Point={x:number;y:number};
   type Slice={x_m:number;width_m:number;ground_m:number;base_m:number;weight_kN_m:number;alpha_deg:number;pore_kPa:number};
   type Candidate={F:number;ordinary:number;center:Point;radius:number;start:Point;end:Point;arc:Point[];slices:Slice[];iterations:number};
