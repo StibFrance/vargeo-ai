@@ -1,12 +1,13 @@
 # VarGéo.AI V2 professionnelle
 
-Plateforme web d'ingénierie géotechnique assistée par IA, structurée autour de neuf moteurs déterministes et d'un orchestrateur multi-agents.
+Plateforme web d'ingénierie géotechnique assistée par IA, structurée autour de vingt moteurs déterministes et d'un orchestrateur multi-agents.
 
 ## Fonctionnalités
 
 - Authentification serveur sécurisée par scrypt et sessions opaques hachées.
 - Cloisonnement des affaires par organisation et affectation des utilisateurs clients.
-- Neuf moteurs déterministes M1 à M9 : STRAT, PRESSIO, FONDA, STAB, SENSOR, STRUCT, ENVIRO, HYDRO et POLLU.
+- Moteurs historiques M1 à M9 : STRAT, PRESSIO, FONDA, STAB, SENSOR, STRUCT, ENVIRO, HYDRO et POLLU.
+- M10 à M20 : pressions des terres, pieux, tassements, Bishop, laboratoire, roche, gradient hydraulique, contact excentré, renforts, cuvette et portance pressiométrique. Moteurs analytiques en pré-dimensionnement, non validés normativement.
 - Validation ingénieur des calculs et approbation des rapports.
 - Génération de rapports G1 ES, G1 PGC, G2 AVP, G2 PRO, G3, G4, G5, Expertise RGA et Note technique.
 - Export Word natif `.docx` et impression/PDF depuis le navigateur.

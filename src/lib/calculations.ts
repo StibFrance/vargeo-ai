@@ -49,6 +49,17 @@ export function calculateModule(slug: string, raw: Record<string, unknown>) {
     case "enviro": return calcEnviro(raw);
     case "hydro": return calcHydro(raw);
     case "pollu": return calcPollu(raw);
+    case "earth-pressure": return calcEarthPressure(raw);
+    case "deep-foundations": return calcDeepFoundations(raw);
+    case "settlement": return calcSettlement(raw);
+    case "slope-bishop": return calcBishop(raw);
+    case "laboratory": return calcLab(raw);
+    case "rock-stability": return calcRock(raw);
+    case "hydraulic-gradient": return calcGradient(raw);
+    case "footing-contact": return calcContact(raw);
+    case "reinforcement": return calcReinforcement(raw);
+    case "settlement-trough": return calcTrough(raw);
+    case "menard-bearing": return calcMenard(raw);
     default: throw new Error("Module inconnu");
   }
 }
@@ -190,4 +201,132 @@ function calcPollu(raw: Record<string, unknown>) {
   const c=n(raw.concentration), threshold=n(raw.threshold), rho=n(raw.soilDensity), volume=n(raw.volume); if(threshold<=0||rho<=0||volume<=0) throw new Error("Paramètres de comparaison invalides.");
   const soilMassKg=rho*volume*1000; const contaminantKg=c*soilMassKg/1e6; const ratio=c/threshold;
   return {substance:String(raw.substance??"Substance"), concentration_mg_kg:round(c,2), project_comparison_value_mg_kg:round(threshold,2), comparison_ratio:round(ratio,3), indicative_soil_mass_t:round(soilMassKg/1000,1), indicative_contaminant_mass_kg:round(contaminantKg,2), screening_status:ratio>1?"au-dessus de la valeur de comparaison":"au-dessous de la valeur de comparaison", engineering_note:"Calcul de masse indicatif et comparaison de screening. L'acceptabilité dépend des usages, voies d'exposition, fonds géochimiques et filières de gestion."};
+}
+
+/* M10–M20 : moteurs analytiques indépendants, non validés normativement.
+ * Les valeurs manquantes ou non physiques sont rejetées, jamais remplacées par zéro. */
+type AdvancedInput = Record<string, unknown>;
+const GW = 9.81;
+const rad = (a: number) => a * Math.PI / 180;
+const ratio = (a: number,b: number) => b > 0 ? round(a/b,4) : null;
+function requiredNumber(value: unknown, label: string, min=-Infinity, max=Infinity, strictMin=false): number {
+  if ((typeof value !== "number" && typeof value !== "string") || String(value).trim()==="") throw new Error(label+" : valeur obligatoire.");
+  const x = Number(String(value).trim().replace(",","."));
+  if(!Number.isFinite(x)||x<min||x>max||(strictMin&&x===min)) throw new Error(label+" : valeur hors domaine.");
+  return x;
+}
+function num(r:AdvancedInput,key:string,min=-Infinity,max=Infinity,strictMin=false) {
+  return requiredNumber(r[key],key,min,max,strictMin);
+}
+function inputRows(r:AdvancedInput,key:string,count:number): string[][] {
+  const value=r[key];
+  if(typeof value!=="string"||!value.trim()||value.length>100000) throw new Error("Série obligatoire ou trop volumineuse : "+key);
+  const rows=value.trim().split(/\r?\n/).filter(x=>x.trim()).map(x=>x.split(";").map(y=>y.trim()));
+  if(rows.length>500||rows.some(x=>x.length!==count||x.some(y=>!y))) throw new Error("Format invalide : "+key+" ("+count+" colonnes attendues).");
+  return rows;
+}
+function advanced(method:string,limits:string,outputs:Record<string,unknown>) {
+  return {method,calculation_scope:"Pré-dimensionnement analytique ; revue indépendante requise",...outputs,engineering_note:limits};
+}
+function calcEarthPressure(r:AdvancedInput) {
+  const H=num(r,"H",0,1000,true), phi=num(r,"phi",0,50), gd=num(r,"gammaDry",0,40,true), gs=num(r,"gammaSat",GW,40,true), z=num(r,"waterDepth",0,10000), q=num(r,"q",0,100000);
+  if(gs<gd) throw new Error("Le poids volumique saturé doit être au moins égal au poids volumique hors nappe.");
+  const ka=(1-Math.sin(rad(phi)))/(1+Math.sin(rad(phi))), kp=1/ka,k0=1-Math.sin(rad(phi));
+  const points=[0,...(z>0&&z<H?[z]:[]),H];
+  const effective=(d:number)=>gd*Math.min(d,z)+(gs-GW)*Math.max(d-z,0)+q;
+  const water=(d:number)=>GW*Math.max(d-z,0);
+  const resultant=(K:number)=>{
+    let F=0,M=0,Fwater=0;
+    for(let i=1;i<points.length;i++){
+      const a=points[i-1],b=points[i],h=b-a,p1=K*effective(a)+water(a),p2=K*effective(b)+water(b);
+      const f=h*(p1+p2)/2;
+      F+=f;M+=f*(H-a)-h*h*(p1+2*p2)/6;
+      Fwater+=h*(water(a)+water(b))/2;
+    }
+    return {force_total_kN_m:round(F,4),water_force_kN_m:round(Fwater,4),moment_about_base_kNm_m:round(M,4),application_above_base_m:ratio(M,F)};
+  };
+  return advanced("Rankine / Jaky, contraintes effectives et pression hydrostatique","Butée théorique, mobilisation non démontrée ; vérifier conditions de drainage, déformations et dimensionnement de l'écran.",{Ka:round(ka,5),Kp:round(kp,5),K0_NC:round(k0,5),diagram:points.map(d=>({depth_m:d,effective_vertical_kPa:round(effective(d),4),water_kPa:round(water(d),4),active_total_kPa:round(ka*effective(d)+water(d),4),passive_total_kPa:round(kp*effective(d)+water(d),4),at_rest_total_kPa:round(k0*effective(d)+water(d),4)})),active:resultant(ka),passive_theoretical:resultant(kp),at_rest_NC:resultant(k0)});
+}
+function calcDeepFoundations(r:AdvancedInput) {
+  const D=num(r,"D",0,10,true), Dt=num(r,"tipDiameter",0,10,true), qb=num(r,"qb",0,100000), N=num(r,"NEd",0,1e8,true), drag=num(r,"drag",0,1e8);
+  const layers=inputRows(r,"layers",3).map(([name,h,qs])=>{
+    const thickness=requiredNumber(h,"Épaisseur",0,1000,true), shear=requiredNumber(qs,"qs de calcul",0,100000);
+    return {name,thickness_m:thickness,qs_design_kPa:shear,shaft_resistance_kN:Math.PI*D*thickness*shear};
+  });
+  const Rs=layers.reduce((s,x)=>s+x.shaft_resistance_kN,0), Rb=Math.PI*Dt*Dt/4*qb,R=Rs+Rb;
+  return advanced("Somme des résistances de calcul de fût et de pointe","Les résistances unitaires doivent être justifiées indépendamment ; exclusion des zones de frottement négatif du fût résistant ; contrôles ELS, structure, groupe et exécution distincts.",{embedded_length_m:round(layers.reduce((s,x)=>s+x.thickness_m,0)),layers:layers.map(l=>({...l,shaft_resistance_kN:round(l.shaft_resistance_kN,4)})),shaft_design_resistance_kN:round(Rs,4),tip_design_resistance_kN:round(Rb,4),total_design_resistance_kN:round(R,4),total_design_action_kN:round(N+drag,4),utilization:ratio(N+drag,R),indicative_balance:R>=N+drag?"Résistance renseignée supérieure ou égale à l'action":"Résistance renseignée insuffisante"});
+}
+function calcSettlement(r:AdvancedInput) {
+  const layers=inputRows(r,"layers",6).map(([name,h,m,ds,cv,hdr])=>{
+    const H=requiredNumber(h,"Épaisseur",0,1000,true), M=requiredNumber(m,"Module œdométrique",0,1e6,true), stress=requiredNumber(ds,"Accroissement de contrainte",0,1e6), Cv=requiredNumber(cv,"cv",0,1,true), Hd=requiredNumber(hdr,"Chemin de drainage",0,H,true);
+    if(Hd<H/2) throw new Error("Chemin de drainage inférieur à H/2 : subdiviser la couche si drainage interne.");
+    return {name,thickness_m:H,modulus_MPa:M,stress_increment_kPa:stress,cv_m2_s:Cv,drainage_path_m:Hd,settlement_mm:stress*H/M,t90_days:0.848*Hd*Hd/Cv/86400};
+  });
+  return advanced("Compression 1D linéaire et Tv90 = 0,848 (Terzaghi)","Temps t90 distincts par couche, non sommables ; pas de calcul du taux de consolidation global, du fluage, de tassements différentiels ni de gonflement.",{layers:layers.map(x=>({...x,settlement_mm:round(x.settlement_mm,4),t90_days:round(x.t90_days,4)})),total_primary_settlement_mm:round(layers.reduce((s,x)=>s+x.settlement_mm,0),4)});
+}
+function calcBishop(r:AdvancedInput) {
+  const slices=inputRows(r,"slices",6).map(([b,w,a,u,phi,c])=>{
+    const width=requiredNumber(b,"Largeur",0,1000,true), W=requiredNumber(w,"Poids",0,1e8,true), alpha=requiredNumber(a,"Angle de base",-80,80), pore=requiredNumber(u,"Pression interstitielle",0,1e6), friction=requiredNumber(phi,"Frottement",0,50), cohesion=requiredNumber(c,"Cohésion",0,1e6);
+    if(W-pore*width<0) throw new Error("W-u*b négatif : hypothèses incompatibles.");
+    return {width,W,alpha,pore,friction,cohesion};
+  });
+  if(slices.length<3) throw new Error("Au moins trois tranches nécessaires.");
+  const driving=slices.reduce((s,x)=>s+x.W*Math.sin(rad(x.alpha)),0);
+  if(driving<=0) throw new Error("Moment moteur net non positif : vérifier le sens de glissement.");
+  let F=1.5,iteration=0,converged=false;
+  for(let i=0;i<200;i++){
+    let sum=0;
+    for(const x of slices){
+      const a=rad(x.alpha), t=Math.tan(rad(x.friction)), m=Math.cos(a)+Math.sin(a)*t/F;
+      if(m<=1e-8) throw new Error("Dénominateur Bishop incompatible avec les hypothèses.");
+      sum+=(x.cohesion*x.width+(x.W-x.pore*x.width)*t)/m;
+    }
+    const next=sum/driving;
+    if(!Number.isFinite(next)||next<=0) throw new Error("Facteur de sécurité non physique.");
+    iteration=i+1;
+    if(Math.abs(next-F)<=1e-8*Math.max(1,next)){F=next;converged=true;break;}
+    F=next;
+  }
+  if(!converged) throw new Error("Bishop : absence de convergence, contrôle indépendant nécessaire.");
+  return advanced("Bishop simplifié, surface circulaire prescrite","Une seule surface, sans recherche critique, sans séisme ni renforcement. Vérifier géométrie, pressions, signes et comparaison indépendante.",{slice_count:slices.length,iterations:iteration,driving_sum_kN_m:round(driving,4),factor_of_safety:round(F,5),surface_search_performed:false,slices});
+}
+function calcLab(r:AdvancedInput) {
+  const wl=num(r,"wL",0,500,true), wp=num(r,"wP",0,500), w=num(r,"w",0,1000), vbs=num(r,"vbs",0,100);
+  if(wp>wl) throw new Error("Limite de plasticité supérieure à la limite de liquidité.");
+  const ip=wl-wp;
+  return advanced("Indices d'Atterberg","Aucune classe GTR ou cause RGA automatique ; pour un sol non plastique, indices de liquidité et consistance non définis.",{liquid_limit_pct:wl,plastic_limit_pct:wp,water_content_pct:w,plasticity_index_pct:round(ip,4),liquidity_index:ip>0?round((w-wp)/ip,4):null,consistency_index:ip>0?round((wl-w)/ip,4):null,vbs_g_100g:vbs});
+}
+function calcRock(r:AdvancedInput) {
+  const W=num(r,"W",0,1e10,true), a=rad(num(r,"dip",0,89,true)), p=rad(num(r,"phi",0,60)), c=num(r,"c",0,1e6), A=num(r,"area",0,1e8,true), U=num(r,"U",0,1e10);
+  const normal=W*Math.cos(a)-U, drive=W*Math.sin(a);
+  if(normal<=0) throw new Error("Contact effectif perdu : modèle de glissement plan invalide.");
+  const resistance=c*A+normal*Math.tan(p);
+  return advanced("Équilibre limite plan Mohr-Coulomb","Vérifier la cinématique structurale et l'eau dans les fissures ; pas de stabilité des coins, basculement ou ancrage.",{effective_normal_kN:round(normal,4),driving_kN:round(drive,4),resistance_kN:round(resistance,4),factor_of_safety:ratio(resistance,drive)});
+}
+function calcGradient(r:AdvancedInput) {
+  const gs=num(r,"gammaSat",GW,40,true), dh=num(r,"dh",0,10000), L=num(r,"L",0,10000,true);
+  const i=dh/L,ic=(gs-GW)/GW;
+  return advanced("Gradient critique théorique du sol saturé sans cohésion","Indicateur 1D de boulance, ne vaut pas vérification de renard ou soulèvement hydraulique.",{upward_gradient:round(i,6),critical_gradient:round(ic,6),gradient_ratio:ratio(i,ic),factor_of_safety:ratio(ic,i),gradient_reaches_critical:i>=ic});
+}
+function calcContact(r:AdvancedInput) {
+  const B=num(r,"B",0,1000,true), L=num(r,"L",0,1000,true), N=num(r,"N",0,1e10,true), ML=num(r,"ML",-1e10,1e10), MB=num(r,"MB",-1e10,1e10);
+  const eB=ML/N,eL=MB/N, Be=B-2*Math.abs(eB),Le=L-2*Math.abs(eL);
+  if(Be<=0||Le<=0) throw new Error("Résultante hors emprise de la semelle.");
+  const q=N/(B*L), k=6*Math.abs(eB)/B+6*Math.abs(eL)/L, full=k<=1+1e-12;
+  return advanced("Pression élastique linéaire biaxiale ; aire effective B' L'","Contraintes élastiques seulement si contact intégral ; aire effective indicative, non distribution réelle en contact partiel.",{eccentricity_B_m:round(eB,5),eccentricity_L_m:round(eL,5),full_contact:full,kern_utilization:round(k,5),mean_gross_kPa:round(q,4),minimum_contact_kPa:full?round(Math.max(q*(1-k),0),4):null,maximum_contact_kPa:full?round(q*(1+k),4):null,effective_area_m2:round(Be*Le,5),indicative_effective_area_pressure_kPa:round(N/(Be*Le),4)});
+}
+function calcReinforcement(r:AdvancedInput) {
+  const T=num(r,"T",0,1e8,true), Rd=num(r,"Rd",0,1e8,true), L=num(r,"Le",0,1000,true), tau=num(r,"tau",0,1e6);
+  const pull=2*L*tau,R=Math.min(Rd,pull);
+  return advanced("Arrachement d'une nappe sur deux interfaces uniformes","Valeurs de calcul à justifier ; pas de stabilité de massif, de liaison, de fluage ou de rupture composite.",{tension_design_resistance_kN_m:Rd,pullout_design_resistance_kN_m:round(pull,4),governing_resistance_kN_m:round(R,4),design_demand_kN_m:T,utilization:ratio(T,R),indicative_balance:R>=T?"Résistance renseignée supérieure ou égale à l'action":"Résistance renseignée insuffisante"});
+}
+function calcTrough(r:AdvancedInput) {
+  const A=num(r,"area",0,1e6,true), loss=num(r,"loss",0,100), i=num(r,"i",0,10000,true), x=num(r,"x",-1e6,1e6);
+  const V=A*loss/100, S=V/(Math.sqrt(2*Math.PI)*i), sx=(d:number)=>S*Math.exp(-0.5*(d/i)**2), s=sx(x);
+  return advanced("Cuvette transversale gaussienne, conservation du volume perdu","Profil empirique de champ libre ; vérifier paramètres, interaction bâti-sol et effets longitudinaux.",{volume_loss_m3_per_m:round(V,6),max_settlement_mm:round(S*1000,4),settlement_at_x_mm:round(s*1000,4),signed_slope_mm_per_m:round(-x/(i*i)*s*1000,4),profile:Array.from({length:25},(_,j)=>{const d=(j-12)*i/4;return {offset_m:round(d,5),settlement_mm:round(sx(d)*1000,4)};})});
+}
+function calcMenard(r:AdvancedInput) {
+  const ple=num(r,"ple",0,100,true), kp=num(r,"kp",0,20,true), factor=num(r,"factor",1,100), qnet=num(r,"qnet",0,1e6);
+  const ultimate=kp*ple*1000, R=ultimate/factor;
+  return advanced("Contrôle algébrique de portance nette : kp × pl* équivalente","Facteur kp, pression équivalente et diviseur à justifier par l'ingénieur ; aucun calcul automatique de résistance normative ni tassement.",{net_ultimate_pressure_kPa:round(ultimate,4),indicative_net_resistance_kPa:round(R,4),net_design_pressure_kPa:qnet,utilization:ratio(qnet,R)});
 }

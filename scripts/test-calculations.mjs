@@ -43,3 +43,28 @@ for (const [slug, input, check] of cases) {
 assert.throws(() => calculateModule("fonda", { B: 0, L: 1 }), /invalides/i);
 assert.throws(() => calculateModule("sensor", { series: "2026-09-01;0" }), /Deux mesures/i);
 console.log(`Tous les tests moteurs sont passes: ${cases.length} modules + 2 cas invalides.`);
+
+const near=(actual,expected,tol=0.001)=>assert.ok(Math.abs(actual-expected)<=tol,actual+" != "+expected);
+const advancedCases=[
+  ["earth-pressure",{H:3,phi:30,gammaDry:18,gammaSat:20,waterDepth:3,q:0},r=>{near(r.Ka,1/3);near(r.active.force_total_kN_m,27);near(r.active.moment_about_base_kNm_m,27);}],
+  ["earth-pressure",{H:4,phi:0,gammaDry:18,gammaSat:20,waterDepth:0,q:0},r=>{near(r.active.force_total_kN_m,160);near(r.active.water_force_kN_m,78.48);}],
+  ["deep-foundations",{D:0.2,tipDiameter:0.2,qb:0,NEd:100,drag:10,layers:"A;10;50"},r=>{near(r.shaft_design_resistance_kN,Math.PI*100);near(r.total_design_action_kN,110);}],
+  ["settlement",{layers:"A;2;10;50;0.000001;1"},r=>{near(r.total_primary_settlement_mm,10);near(r.layers[0].t90_days,0.848/0.000001/86400);}],
+  ["slope-bishop",{slices:"2;100;30;0;30;0\n2;100;30;0;30;0\n2;100;30;0;30;0"},r=>{near(r.factor_of_safety,1,0.0001);assert.equal(r.surface_search_performed,false);}],
+  ["laboratory",{wL:50,wP:20,w:35,vbs:2},r=>{near(r.plasticity_index_pct,30);near(r.liquidity_index,.5);near(r.consistency_index,.5);}],
+  ["rock-stability",{W:100,dip:30,phi:30,c:0,area:2,U:0},r=>near(r.factor_of_safety,1)],
+  ["hydraulic-gradient",{gammaSat:19.62,dh:1,L:2},r=>{near(r.critical_gradient,1);near(r.factor_of_safety,2);}],
+  ["footing-contact",{B:2,L:3,N:600,ML:0,MB:0},r=>{near(r.maximum_contact_kPa,100);assert.equal(r.full_contact,true);}],
+  ["footing-contact",{B:2,L:3,N:600,ML:300,MB:0},r=>{assert.equal(r.full_contact,false);assert.equal(r.minimum_contact_kPa,null);near(r.effective_area_m2,3);}],
+  ["reinforcement",{T:40,Rd:70,Le:2,tau:15},r=>{near(r.pullout_design_resistance_kN_m,60);near(r.utilization,2/3);}],
+  ["settlement-trough",{area:20,loss:1,i:5,x:0},r=>{near(r.max_settlement_mm,0.2/(Math.sqrt(2*Math.PI)*5)*1000);near(r.signed_slope_mm_per_m,0);}],
+  ["menard-bearing",{ple:1,kp:1,factor:2,qnet:250},r=>{near(r.indicative_net_resistance_kPa,500);near(r.utilization,.5);}]
+];
+for(const [slug,input,check] of advancedCases){const result=calculateModule(slug,input);check(result);console.log("OK advanced "+slug);}
+for(const slug of new Set(advancedCases.map(x=>x[0]))){assert.throws(()=>calculateModule(slug,{}),/obligatoire|invalide/i);}
+assert.throws(()=>calculateModule("laboratory",{wL:20,wP:30,w:10,vbs:0}),/supérieure/i);
+assert.throws(()=>calculateModule("footing-contact",{B:2,L:3,N:100,ML:101,MB:0}),/hors emprise/i);
+assert.throws(()=>calculateModule("rock-stability",{W:100,dip:30,phi:30,c:0,area:2,U:100}),/Contact effectif/i);
+assert.throws(()=>calculateModule("settlement",{layers:"A;2;0;50;0.001;1"}),/hors domaine/i);
+assert.throws(()=>calculateModule("slope-bishop",{slices:"2;100;30;0;30;0"}),/trois tranches/i);
+console.log("M10–M20 : "+advancedCases.length+" cas de référence et 16 cas invalides.");

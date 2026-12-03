@@ -56,3 +56,7 @@ Chaque moteur doit faire l'objet d'au moins :
 3. un cas avec données invalides ;
 4. un contrôle indépendant ;
 5. une fiche de validation signée et versionnée.
+
+## Extension M10 à M20 (2.0.0-pre)
+
+Les cas analytiques automatisés ne sont pas une qualification métier. Entrées de calcul explicites, hypothèses limitées, aucune équivalence à un logiciel certifié. Les résultats restent brouillons jusqu'à revue d'ingénieur. Voir `docs/GEOTECH_COVERAGE.md` pour périmètre et écarts.

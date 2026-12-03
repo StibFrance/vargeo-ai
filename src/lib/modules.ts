@@ -112,7 +112,466 @@ export const MODULES: ModuleDefinition[] = [
       {name:"volume",label:"Volume concerné",type:"number",unit:"m³",defaultValue:120}
     ],
     caution: "Une valeur de comparaison n'est pas automatiquement un seuil réglementaire de danger. L'interprétation SSP dépend de l'usage et du schéma conceptuel."
+  },
+  ...[
+  {
+    "code": "M10",
+    "slug": "earth-pressure",
+    "title": "TERRES",
+    "short": "Pressions des terres",
+    "description": "Diagrammes Rankine de poussée et butée, pression au repos de Jaky, surcharge et nappe, avec résultantes et moments.",
+    "standards": [
+      "EN 1997-1",
+      "NF P 94-281",
+      "NF P 94-282"
+    ],
+    "fields": [
+      {
+        "name": "H",
+        "label": "Hauteur de sol",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 4
+      },
+      {
+        "name": "phi",
+        "label": "Angle de frottement effectif",
+        "type": "number",
+        "unit": "°",
+        "defaultValue": 30
+      },
+      {
+        "name": "gammaDry",
+        "label": "Poids volumique au-dessus de la nappe",
+        "type": "number",
+        "unit": "kN/m³",
+        "defaultValue": 18
+      },
+      {
+        "name": "gammaSat",
+        "label": "Poids volumique saturé",
+        "type": "number",
+        "unit": "kN/m³",
+        "defaultValue": 20
+      },
+      {
+        "name": "waterDepth",
+        "label": "Profondeur de nappe sous le terrain",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 2
+      },
+      {
+        "name": "q",
+        "label": "Surcharge uniforme",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 10
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Sol homogène sans cohésion, terrain horizontal et écran vertical lisse. Butée théorique à ne pas considérer comme mobilisée sans justification. Aucun calcul de fiche, ancrage, déformation ou phasage."
+  },
+  {
+    "code": "M11",
+    "slug": "deep-foundations",
+    "title": "PIEUX",
+    "short": "Pieux / micropieux axiaux",
+    "description": "Somme des résistances axiales de fût par couche et de pointe à partir de valeurs de calcul fournies par l'ingénieur.",
+    "standards": [
+      "EN 1997-1",
+      "NF P 94-262"
+    ],
+    "fields": [
+      {
+        "name": "D",
+        "label": "Diamètre équivalent de fût",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 0.25
+      },
+      {
+        "name": "tipDiameter",
+        "label": "Diamètre de pointe",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 0.25
+      },
+      {
+        "name": "qb",
+        "label": "Résistance unitaire de pointe de calcul",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 1000
+      },
+      {
+        "name": "NEd",
+        "label": "Compression de calcul hors frottement négatif",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 150
+      },
+      {
+        "name": "drag",
+        "label": "Effort de frottement négatif à ajouter",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 0
+      },
+      {
+        "name": "layers",
+        "label": "Couche; épaisseur (m); qs de calcul (kPa)",
+        "type": "textarea",
+        "defaultValue": "Sables;5;60\nMarnes;5;100"
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Pieu circulaire isolé en compression; fournir qs et qb justifiés et déjà minorés. Ne pas compter de frottement positif dans les zones de frottement négatif. Pas de traction, groupe, flambement, tassement, résistance structurelle ni dimensionnement réglementaire automatique."
+  },
+  {
+    "code": "M12",
+    "slug": "settlement",
+    "title": "TASS",
+    "short": "Tassement œdométrique / consolidation",
+    "description": "Calcul unidimensionnel multicouche à module œdométrique constant et temps t90 indicatif par couche.",
+    "standards": [
+      "EN 1997-1",
+      "NF P 94-261",
+      "NF EN ISO 17892-5"
+    ],
+    "fields": [
+      {
+        "name": "layers",
+        "label": "Couche; H (m); Mœd (MPa); Δσ' moyenne (kPa); cv (m²/s); Hdr (m)",
+        "type": "textarea",
+        "defaultValue": "Argile;3;5;50;0.0000001;1.5\nLimon;2;10;30;0.000001;2"
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Contrainte additionnelle moyenne et module à fournir pour chaque couche. Chargement instantané, consolidation 1D de Terzaghi par couche. Pas de consolidation secondaire, déchargement, gonflement ni interaction entre couches."
+  },
+  {
+    "code": "M13",
+    "slug": "slope-bishop",
+    "title": "BISHOP",
+    "short": "Stabilité circulaire par tranches",
+    "description": "Facteur de sécurité de Bishop simplifié sur une surface circulaire unique, avec géométrie des tranches fournie.",
+    "standards": [
+      "EN 1997-1"
+    ],
+    "fields": [
+      {
+        "name": "slices",
+        "label": "Largeur (m); poids (kN/m); pente base (°); u (kPa); φ' (°); c' (kPa)",
+        "type": "textarea",
+        "defaultValue": "2;100;10;0;30;5\n2;140;25;0;30;5\n2;120;40;0;30;5"
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Tranches verticales d'une surface circulaire déjà définie, poids par mètre hors plan, pas de forces externes, séisme ni renfort. Ne recherche pas la surface critique; un résultat isolé ne démontre pas la stabilité globale."
+  },
+  {
+    "code": "M14",
+    "slug": "laboratory",
+    "title": "LAB",
+    "short": "Indices géotechniques de laboratoire",
+    "description": "Indice de plasticité, indice de liquidité, indice de consistance et restitution de la VBS fournie.",
+    "standards": [
+      "NF EN ISO 17892-12",
+      "NF P 94-068"
+    ],
+    "fields": [
+      {
+        "name": "wL",
+        "label": "Limite de liquidité",
+        "type": "number",
+        "unit": "%",
+        "defaultValue": 45
+      },
+      {
+        "name": "wP",
+        "label": "Limite de plasticité",
+        "type": "number",
+        "unit": "%",
+        "defaultValue": 22
+      },
+      {
+        "name": "w",
+        "label": "Teneur en eau naturelle",
+        "type": "number",
+        "unit": "%",
+        "defaultValue": 30
+      },
+      {
+        "name": "vbs",
+        "label": "Valeur au bleu mesurée",
+        "type": "number",
+        "unit": "g/100 g",
+        "defaultValue": 2
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Indices à partir d'essais validés, sans classification GTR automatique ni déduction de sensibilité RGA à partir d'un seul indice."
+  },
+  {
+    "code": "M15",
+    "slug": "rock-stability",
+    "title": "ROCHE",
+    "short": "Glissement plan rocheux",
+    "description": "Équilibre d'un bloc sur une discontinuité plane, poids, résistance au cisaillement et sous-pression.",
+    "standards": [
+      "EN 1997-1"
+    ],
+    "fields": [
+      {
+        "name": "W",
+        "label": "Poids du bloc",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 300
+      },
+      {
+        "name": "dip",
+        "label": "Pendage du plan",
+        "type": "number",
+        "unit": "°",
+        "defaultValue": 35
+      },
+      {
+        "name": "phi",
+        "label": "Frottement effectif de la discontinuité",
+        "type": "number",
+        "unit": "°",
+        "defaultValue": 30
+      },
+      {
+        "name": "c",
+        "label": "Cohésion effective",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 5
+      },
+      {
+        "name": "area",
+        "label": "Surface de contact",
+        "type": "number",
+        "unit": "m²",
+        "defaultValue": 8
+      },
+      {
+        "name": "U",
+        "label": "Sous-pression normale résultante",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 0
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Bloc rigide, rupture plane déjà identifiée et débouchante. Pas de vérification cinématique, coin, basculement, eau dans fissure, séisme, ancrage ni masses rocheuses complexes."
+  },
+  {
+    "code": "M16",
+    "slug": "hydraulic-gradient",
+    "title": "HYDRAU",
+    "short": "Gradient hydraulique / boulance",
+    "description": "Comparaison du gradient ascendant moyen au gradient critique théorique d'un sol saturé sans cohésion.",
+    "standards": [
+      "EN 1997-1",
+      "NF P 94-282"
+    ],
+    "fields": [
+      {
+        "name": "gammaSat",
+        "label": "Poids volumique saturé",
+        "type": "number",
+        "unit": "kN/m³",
+        "defaultValue": 20
+      },
+      {
+        "name": "dh",
+        "label": "Différence de charge ascendante",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 2
+      },
+      {
+        "name": "L",
+        "label": "Longueur d'écoulement",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 3
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Cas homogène, écoulement vertical ascendant unidimensionnel. Ne traite pas les gradients locaux, renard hydraulique, érosion interne, soulèvement de fond de fouille ou écoulement MEF."
+  },
+  {
+    "code": "M17",
+    "slug": "footing-contact",
+    "title": "CONTACT",
+    "short": "Semelle excentrée / contact",
+    "description": "Excentricités biaxiales, noyau central, contraintes élastiques sous semelle en contact intégral et aire effective indicative.",
+    "standards": [
+      "EN 1997-1",
+      "NF P 94-261"
+    ],
+    "fields": [
+      {
+        "name": "B",
+        "label": "Largeur B",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 2
+      },
+      {
+        "name": "L",
+        "label": "Longueur L",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 3
+      },
+      {
+        "name": "N",
+        "label": "Effort normal de compression",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 600
+      },
+      {
+        "name": "ML",
+        "label": "Moment autour de l'axe parallèle à L",
+        "type": "number",
+        "unit": "kN·m",
+        "defaultValue": 30
+      },
+      {
+        "name": "MB",
+        "label": "Moment autour de l'axe parallèle à B",
+        "type": "number",
+        "unit": "kN·m",
+        "defaultValue": 20
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Semelle rigide rectangulaire sous compression et moments; aucune capacité portante ni résistance au glissement. Si décollement, les contraintes de contact partiel ne sont pas calculées."
+  },
+  {
+    "code": "M18",
+    "slug": "reinforcement",
+    "title": "RENFORT",
+    "short": "Renforcement de sol — contrôle d'une nappe",
+    "description": "Contrôle indicatif de traction et d'arrachement d'une nappe par mètre de largeur avec résistance d'interface fournie.",
+    "standards": [
+      "EN 1997-1",
+      "NF P 94-270"
+    ],
+    "fields": [
+      {
+        "name": "T",
+        "label": "Traction de calcul par mètre",
+        "type": "number",
+        "unit": "kN/m",
+        "defaultValue": 30
+      },
+      {
+        "name": "Rd",
+        "label": "Résistance en traction de calcul",
+        "type": "number",
+        "unit": "kN/m",
+        "defaultValue": 60
+      },
+      {
+        "name": "Le",
+        "label": "Longueur résistante au-delà de la surface de rupture",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 2
+      },
+      {
+        "name": "tau",
+        "label": "Contrainte tangentielle d'interface de calcul par face",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 15
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Renforcement plan continu à deux faces, interface uniforme, valeurs de calcul déjà justifiées. Ne vérifie ni liaison au parement, ni fluage, ni stabilité globale/interne de l'ouvrage."
+  },
+  {
+    "code": "M19",
+    "slug": "settlement-trough",
+    "title": "CUVETTE",
+    "short": "Cuvette de tassement — tunnel",
+    "description": "Profil transversal gaussien empirique en champ libre à partir de la perte de volume et de la largeur de cuvette.",
+    "standards": [
+      "EN 1997-1"
+    ],
+    "fields": [
+      {
+        "name": "area",
+        "label": "Section excavée",
+        "type": "number",
+        "unit": "m²",
+        "defaultValue": 35
+      },
+      {
+        "name": "loss",
+        "label": "Perte de volume",
+        "type": "number",
+        "unit": "%",
+        "defaultValue": 1
+      },
+      {
+        "name": "i",
+        "label": "Paramètre de largeur de cuvette i",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 6
+      },
+      {
+        "name": "x",
+        "label": "Distance transversale à l'axe",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 5
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Approche empirique de champ libre, paramètres à calibrer; pas de modèle de tunnel, de phases, de structure existante, de convergence ni de déformation longitudinale."
+  },
+  {
+    "code": "M20",
+    "slug": "menard-bearing",
+    "title": "MENARD",
+    "short": "Portance pressiométrique — contrôle net",
+    "description": "Estimation de résistance nette à partir de pl* équivalente, kp et coefficient de réduction fournis par l'ingénieur.",
+    "standards": [
+      "NF P 94-261",
+      "NF EN ISO 22476-4",
+      "EN 1997-1"
+    ],
+    "fields": [
+      {
+        "name": "ple",
+        "label": "Pression limite nette équivalente pl*",
+        "type": "number",
+        "unit": "MPa",
+        "defaultValue": 1
+      },
+      {
+        "name": "kp",
+        "label": "Facteur de portance pressiométrique choisi",
+        "type": "number",
+        "defaultValue": 0.8
+      },
+      {
+        "name": "factor",
+        "label": "Diviseur global de résistance prescrit",
+        "type": "number",
+        "defaultValue": 2
+      },
+      {
+        "name": "qnet",
+        "label": "Contrainte nette de calcul appliquée",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 250
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Contrôle algébrique de pré-dimensionnement, non application automatique de la NF P 94-261. L'ingénieur justifie pl* équivalente, kp, facteurs, situations de calcul et profondeur; aucun calcul de tassement ni excentricité."
   }
+] as ModuleDefinition[]
 ];
 
 export function getModuleBySlug(slug: string) {
