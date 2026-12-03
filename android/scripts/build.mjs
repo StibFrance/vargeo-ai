@@ -1,0 +1,12 @@
+import {build} from "esbuild";
+import {mkdir,readFile,writeFile} from "node:fs/promises";
+import {fileURLToPath} from "node:url";
+import path from "node:path";
+const root=fileURLToPath(new URL("../../",import.meta.url)),android=path.join(root,"android"),assets=path.join(android,"app/src/main/assets"),generated=path.join(android,"src/generated");
+await mkdir(assets,{recursive:true});await mkdir(generated,{recursive:true});
+const common={bundle:true,absWorkingDir:root,nodePaths:[path.join(android,"node_modules")],logLevel:"info",legalComments:"eof"};
+const worker=await build({...common,entryPoints:["android/src/worker.ts"],write:false,platform:"browser",target:"chrome100",format:"iife",minify:true});
+await build({...common,entryPoints:["android/src/entry.ts"],outfile:path.join(assets,"renderer.js"),platform:"browser",target:"chrome100",jsx:"automatic",format:"iife",minify:true,define:{"process.env.NODE_ENV":JSON.stringify("production"),"__VARGEO_WORKER_SOURCE__":JSON.stringify(worker.outputFiles[0].text)}});
+await build({...common,entryPoints:["android/src/store.ts"],outfile:path.join(generated,"store.cjs"),platform:"node",target:"node24",format:"cjs"});
+await writeFile(path.join(assets,"styles.css"),(await readFile(path.join(root,"desktop/src/styles.css"),"utf8"))+"\n"+await readFile(path.join(android,"src/tablet.css"),"utf8"));
+await writeFile(path.join(assets,"index.html"),await readFile(path.join(android,"src/index.html"),"utf8"));

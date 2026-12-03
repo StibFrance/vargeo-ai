@@ -84,3 +84,7 @@ M53 : stabilité polygonale Spencer et Morgenstern-Price demi-sinus, forces et m
 ## Desktop Windows V3 (recette)
 
 Client autonome Electron : moteurs locaux M1–M53, SQLite, historique, note M50 HTML/PDF, export JSON, sauvegarde ; portail isolé et passerelle IA authentifiée sans clé embarquée. Voir `desktop/README.md` et workflow Windows. Option serveur `AI_PROVIDER=openai-responses`, `OPENAI_API_KEY` et `AI_MODEL` pour l'API Responses officielle (sans modifier la configuration existante par défaut). Le nouvel installateur n'est pas signé, aucune synchronisation automatique ni qualification métier externe.
+
+## Tablette Android (Samsung Galaxy Tab)
+
+Client Android autonome M1–M53, interface tactile portrait/paysage, IndexedDB locale, M50 et exports, passerelle IA authentifiée à consentement explicite. Voir `android/README.md` et workflow Android. APK de recette signé par clé de développement ; pas de publication store ni synchronisation automatique, qualification externe non signée.

@@ -1,0 +1,14 @@
+# VarGéo.AI Tablet V3.0 — Android / Samsung Galaxy Tab
+
+Application Android locale pour tablettes, Android 8 (API 26) et plus récent avec Android System WebView actualisé. Mêmes 53 moteurs TypeScript et visualisations que Windows, exécutés dans un Worker local (120 s, sorties limitées à 8 Mo). Affaires, historique, hypothèses, résultats et contrôle SHA-256 dans IndexedDB privé de l'application. M50, export JSON/HTML, impression Android (choisir Enregistrer en PDF), sauvegarde JSON (12 Mo max). Portrait/paysage et commandes tactiles. Les calculs ne dépendent ni du serveur ni d'une connexion Internet.
+
+## Installer
+L'artefact du workflow contient l'APK et SHA256SUMS.txt. APK de recette signé avec la clé de développement générée sur le runner, build release non débogable ; ni Play Store ni Galaxy Store, pas de signature pérenne entreprise. Vérifier la provenance et le hash. Ne pas contourner les règles de sécurité ou MDM. Une clé de signature d'entreprise durable est requise pour les mises à jour sans désinstallation. Ne pas désinstaller sans sauvegarde : effacement des données et désinstallation suppriment IndexedDB. Pas d'import/restauration dans l'interface ni de synchronisation Windows/web. Export individuel si sauvegarde complète trop volumineuse.
+
+## Passerelle IA
+Portail dans une WebView distincte sans pont natif, navigation HTTPS limitée aux deux domaines VarGéo.AI. La fenêtre locale utilise une origine virtuelle HTTPS et bloque les requêtes réseau, avec CSP et pont WebMessage limité à la page d'application et au cadre principal. Les cookies de session portail sont utilisés seulement par les requêtes natives HTTPS à trois routes fixées, sans redirection ; aucun cookie/clé dans le JS local. Confirmation native du texte exact avant chaque appel IA, aucun transfert automatique. Configuration et quotas côté serveur existant ; nouvel adaptateur OpenAI Responses à déployer/configurer si nécessaire. Pas de connexion directe à la mémoire de ChatGPT. Le test en CI n'appelle pas de fournisseur IA réel.
+
+## Recette
+Node 24, JDK 17, Android SDK 35, Gradle 8.9 : cd android ; npm install ; npm test ; gradle :app:assembleRelease. Le workflow vérifie les 53 moteurs dans IndexedDB simulée, la conservation de l'historique, M50, le cloisonnement des affaires, la sauvegarde, le bundle, la signature APK, puis installe le paquet sur un émulateur Android 34 et lance un test réel de l'interface, d'un calcul, d'une note et de la persistance. Le test n'est pas une validation physique sur Galaxy Tab. La connexion OpenAI réelle, l'impression et le choix de fichier restent à vérifier sur l'appareil réel. Tous les moteurs restent non qualifiés métier indépendamment.
+
+Données sensibles : verrouillage écran, chiffrement et politique de sécurité Android recommandés ; pas de chiffrement applicatif spécifique. Les notes et résultats sont non signés et en brouillon.

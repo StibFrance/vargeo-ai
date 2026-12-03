@@ -1,0 +1,30 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'ai.vargeo.tablet'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'ai.vargeo.tablet'
+        minSdk 26
+        targetSdk 34
+        versionCode 30000
+        versionName '3.0.0'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Internal pilot only. A durable company key is needed for updates.
+            signingConfig signingConfigs.debug
+        }
+    }
+    testBuildType "release"
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'junit:junit:4.13.2'
+}
