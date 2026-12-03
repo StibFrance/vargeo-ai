@@ -119,3 +119,12 @@ M35–M40 : version 2.4.0-pre, en pré-dimensionnement ou aide à la décision. 
 ## Revue de qualification V2.5.1-pre
 
 Contrôles des données héritées, clarification E/Em, correction de la poussée avec nappe en M4, vérification des tableaux de nature GTR 2024 et signalement des frontières. La contre-vérification numérique et la recette PostgreSQL/HTTP sont distinctes de la qualification métier indépendante, non signée. Voir `docs/QUALIFICATION_MATRIX.md`.
+
+## V3.0-pre : M51–M52
+
+| Code | Ajout | Écart résiduel |
+|---|---|---|
+| M51 FEM NON LINEAR | Déformation plane tensorielle Drucker-Prager associé, écrouissage, retour cône/sommet, Newton, K0 et gravité | Mohr-Coulomb non associé, modèles avancés, coupure traction, contact, eau et géométrie libre |
+| M52 FEM EXCAVATION | Retrait d'éléments réellement appliqué par phase, forces de libération, mémoire plastique, bilan de poids et réactions | Pose de parois, appuis, ancrages, eau, excavation géométrie libre, stabilité globale |
+
+52 modules ; M51–M52 expérimentaux. La couverture concurrentielle est suivie dans GEO5_COMPETITIVE_ROADMAP.md ; aucune équivalence globale ou supériorité vérifiée à ce stade.

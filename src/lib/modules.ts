@@ -2308,6 +2308,125 @@ export const MODULES: ModuleDefinition[] = [
       }
     ],
     "caution": "NOTE DE TRAVAIL — Affaire obligatoire. Les analyses proviennent du serveur et non du formulaire. Note de travail imprimable avec extraits graphiques, données complètes conservées dans l'instantané, sans signature ou certification automatique. ALL retient au plus 20 calculs les plus récents, hors M50 et superseded."
+  },
+  {
+    "code": "M51",
+    "slug": "fem-drucker-prager",
+    "title": "FEM NON LINEAR",
+    "short": "Éléments finis 2D élastoplastiques — Drucker-Prager",
+    "description": "Massif multicouche en déformation plane, contraintes initiales K0 et poids propre, surcharge incrémentale, retour plastique tensoriel associé et écrouissage isotrope positif.",
+    "standards": [
+      "EN 1997-1",
+      "EN 1997-2"
+    ],
+    "fields": [
+      {
+        "name": "width",
+        "label": "Largeur du domaine",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 12
+      },
+      {
+        "name": "nx",
+        "label": "Divisions horizontales (4–16)",
+        "type": "number",
+        "defaultValue": 10
+      },
+      {
+        "name": "layers",
+        "label": "Couche; H (m); E (MPa); ν; φ' (°); c' (kPa); Hiso (MPa); γ (kN/m³); K0; subdivisions",
+        "type": "textarea",
+        "defaultValue": "Limon;4;18;0.3;28;15;3;19;0.65;4\nMarne;6;45;0.28;32;25;6;21;0.6;6"
+      },
+      {
+        "name": "loadStart",
+        "label": "Abscisse de début de charge",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 4
+      },
+      {
+        "name": "loadEnd",
+        "label": "Abscisse de fin de charge",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 8
+      },
+      {
+        "name": "pressure",
+        "label": "Pression verticale finale additionnelle",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 120
+      },
+      {
+        "name": "steps",
+        "label": "Incréments de chargement (1–10)",
+        "type": "number",
+        "defaultValue": 5
+      }
+    ],
+    "caution": "PROTOTYPE NUMÉRIQUE NON QUALIFIÉ — Drucker-Prager associé avec écrouissage isotrope linéaire strictement positif, cône ajusté sur méridienne compression ; pas Mohr-Coulomb exact, pas de dilatance indépendante, coupure en traction, cap, adoucissement, nappe ou grande déformation. Sol sec et contraintes effectives initiales prescrites via K0. Géométrie rectangulaire et base fixe, côtés à rouleaux. Éléments CST, prototype non qualifié."
+  },
+  {
+    "code": "M52",
+    "slug": "fem-excavation",
+    "title": "FEM EXCAVATION",
+    "short": "Excavations non linéaires 2D par désactivation d'éléments",
+    "description": "Excavation rectangulaire intérieure progressive, maillage aligné sur la fouille, retrait de matière et de poids propre, redistribution des contraintes avec mémoire plastique, relaxation incrémentale et cartes de chaque phase.",
+    "standards": [
+      "EN 1997-1",
+      "EN 1997-2"
+    ],
+    "fields": [
+      {
+        "name": "width",
+        "label": "Largeur du domaine",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 12
+      },
+      {
+        "name": "nx",
+        "label": "Divisions horizontales (4–16)",
+        "type": "number",
+        "defaultValue": 10
+      },
+      {
+        "name": "layers",
+        "label": "Couche; H (m); E (MPa); ν; φ' (°); c' (kPa); Hiso (MPa); γ (kN/m³); K0; subdivisions",
+        "type": "textarea",
+        "defaultValue": "Limon;4;18;0.3;28;15;3;19;0.65;4\nMarne;6;45;0.28;32;25;6;21;0.6;6"
+      },
+      {
+        "name": "excavStart",
+        "label": "Bord gauche de fouille",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 4
+      },
+      {
+        "name": "excavEnd",
+        "label": "Bord droit de fouille",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 8
+      },
+      {
+        "name": "phases",
+        "label": "Phase; profondeur cumulée (m); surcharge des plateformes hors fouille (kPa)",
+        "type": "textarea",
+        "defaultValue": "Fouille 1;1;0\nFouille 2;2;0"
+      },
+      {
+        "name": "substeps",
+        "label": "Incréments de relaxation par phase (1–8)",
+        "type": "number",
+        "defaultValue": 4
+      }
+    ],
+    "caution": "PROTOTYPE NUMÉRIQUE NON QUALIFIÉ — Fouille intérieure rectangulaire non soutenue dans un massif sec, étapes de retrait réellement modélisées. Même loi associée et limitations que M51. Les forces équivalentes de libération des contraintes sont progressivement retirées pour convergence ; ce trajet numérique n'est pas un mode opératoire de chantier. Pas de paroi, tirant, contact, eau, phasage de pose d'ouvrages, ni facteur de sécurité global. Ne pas utiliser pour justifier une excavation réelle sans qualification."
   }
 ] as ModuleDefinition[]
 ];

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {MODULES,calculateModule,localFixture,assertFinite,loadTs} from "./qualification-fixtures.mjs";
 const {renderGeoNote}=await loadTs("src/lib/geo-note.ts");
 const byCode=Object.fromEntries(MODULES.map(m=>[m.code,m]));
-assert.equal(MODULES.length,50);assert.equal(new Set(MODULES.map(m=>m.slug)).size,50);
+assert.equal(MODULES.length,52);assert.equal(new Set(MODULES.map(m=>m.slug)).size,52);
 const run=(code,changes={})=>{const m=byCode[code];return calculateModule(m.slug,{...localFixture(m),...changes});};
 const near=(x,y,t=.001)=>{assert.equal(typeof x,"number");assert.ok(Math.abs(x-y)<=t,"écart "+x+" / "+y+" > "+t);};
 const checks={
@@ -57,13 +57,15 @@ const checks={
  M47:()=>{const r=run("M47",{Q:.001,startTime:1000,endTime:100000,measurements:"1000;1\n10000;2\n100000;3"});near(r.transmissivity_m2_s,.0001832339,1e-10);near(r.t0_s,100,.001);},
  M48:()=>{const r=run("M48",{length:4,width:1,EI:10000,ks:10000,background:50,loadStart:1,loadEnd:3,pressure:0,elements:12});near(r.maximum_displacement_mm,5,.0001);near(r.maximum_nodal_moment_kNm,0,.0001);},
  M49:()=>{const r=run("M49",{cavityVolume:600,p0:.05,elasticStart:1,elasticEnd:3,curve:"0.1;590;600\n0.2;640;650\n0.3;690;700\n0.8;1190;1200"});near(r.Em_MPa,3.458);near(r.limit_pressure_interpolated_MPa,.8);near(r.net_limit_pressure_MPa,.75);},
- M50:()=>{const r=run("M50",{title:"<script>alert(1)</script>"});assert.equal(r.draft_count,1);assert.equal(r.automatic_approval,false);const html=renderGeoNote({code:"TEST",title:"Test"},r,"ID","2026-12-03");assert.ok(!html.includes("<script>")&&html.includes("&lt;script&gt;")&&html.includes("non certifiée"));}
+ M50:()=>{const r=run("M50",{title:"<script>alert(1)</script>"});assert.equal(r.draft_count,1);assert.equal(r.automatic_approval,false);const html=renderGeoNote({code:"TEST",title:"Test"},r,"ID","2026-12-03");assert.ok(!html.includes("<script>")&&html.includes("&lt;script&gt;")&&html.includes("non certifiée"));},
+ M51:()=>{const r=run("M51",{width:4,nx:4,layers:"S;2;20;0;0;100;1;0;1;2",loadStart:0,loadEnd:4,pressure:50,steps:2});near(r.phases.at(-1).maximum_downward_mm,5,.0001);near(r.phases.at(-1).bottom_vertical_reaction_kN_m,-200,.0001);assert.equal(r.plastic_triangle_count,0);},
+ M52:()=>{const r=run("M52",{width:8,nx:8,layers:"S;4;30;0.25;30;100;5;20;0.6;4",excavStart:2,excavEnd:6,phases:"A;1;0\nB;2;0",substeps:3});near(r.phases.at(-1).removed_area_m2,8);near(r.phases.at(-1).remaining_weight_kN_m,480);near(r.phases.at(-1).bottom_vertical_reaction_kN_m,-480,.001);assert.ok(r.excavation_elements_deactivated);}
 };
 let passed=0;
-for(let i=1;i<=50;i++){
+for(let i=1;i<=52;i++){
   const code="M"+i,m=byCode[code];assert.ok(m&&checks[code],code);
   const a=run(code);assertFinite(a);assert.deepEqual(JSON.parse(JSON.stringify(run(code))),JSON.parse(JSON.stringify(a)),code+" non déterministe");
   checks[code]();assert.throws(()=>calculateModule(m.slug,{}),undefined,code+" accepte les entrées vides");
   passed++;console.log(code+" "+m.title+" : contrôle de référence + déterminisme + entrée vide OK");
 }
-console.log("QUALIFICATION NUMERIQUE INTERNE : "+passed+"/50. Pas de qualification métier externe ni de signature.");
+console.log("QUALIFICATION NUMERIQUE INTERNE : "+passed+"/52. Pas de qualification métier externe ni de signature.");

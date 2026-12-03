@@ -87,3 +87,12 @@ Pour chaque module : vérifier également entrée vide et déterminisme, tests u
 ## Écarts bloquants résiduels
 
 M41 est une loi scalaire locale et non un solveur MEF élastoplastique. M42 ne simule pas d'excavation/activation d'éléments. M43 est 1D non couplé. M45 utilise des souplesses prescrites et n'est pas un continuum 3D. M48 est une bande, non une plaque. M49 nécessite corrections et fenêtres expertes. Les moteurs de fondations et soutènements ne couvrent pas intégralement les vérifications normatives. Voir GEOTECH_COVERAGE.md. Ne pas déclarer équivalence GEO5/PLAXIS ou conformité réglementaire intégrale. Une recette utilisateur réelle de préproduction et une validation indépendante signée restent nécessaires avant fusion/production.
+
+## Extension V3.0-pre — M51–M52
+
+| Module | Contre-vérification | Qualification externe |
+|---|---|---|
+| M51 FEM NON LINEAR | Compression homogène élastique et plastique avec solution fermée ; retour cône/sommet, raffinement, bilan | Non signée |
+| M52 FEM EXCAVATION | Surface restante 24 m², poids/réaction 480 kN/m, retrait d'éléments, γ=0 | Non signée |
+
+La matrice précédente reste historique (M1–M50). Les scripts sont étendus à 52 modules, migrations à 13 fichiers. M51–M52 nécessitent une qualification externe spécifique : essais triaxiaux et chemins de contrainte indépendants, tangente par différences finies, convergence en cas plastique non homogène, stress initial, comparaison des phases à un solveur tiers. Les limitations de loi, géométrie, eau et soutènement sont explicites.

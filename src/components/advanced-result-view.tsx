@@ -66,6 +66,19 @@ function GeoSurfaceView({o}:{o:Record<string,any>}){
     <p className="muted">Erreur quadratique moyenne du contrôle croisé pour {selected.name} : {f(selected.loo_rmse_m)} m. Indicateur descriptif, non intervalle de confiance.</p></>;
 }
 
+
+function ConstructionView({o}:{o:Record<string,any>}){
+  const phases=Array.isArray(o.phases)?o.phases:[],[idx,setIdx]=useState(Math.max(0,phases.length-1));
+  const phase=phases[Math.min(idx,phases.length-1)];if(!phase)return null;
+  const fields=[{key:"uz_down_mm",label:"Déplacement vertical",unit:"mm"},{key:"sigma_z_compression_kPa",label:"Contrainte verticale effective",unit:"kPa"},{key:"sigma_x_compression_kPa",label:"Contrainte horizontale effective",unit:"kPa"},{key:"deviator_kPa",label:"Déviateur q",unit:"kPa"},{key:"plastic_multiplier",label:"Multiplicateur plastique cumulé",unit:"—"},{key:"maximum_tensile_principal_kPa",label:"Contrainte principale de traction",unit:"kPa"}];
+  return <><label>Phase calculée <select value={idx} onChange={e=>setIdx(Number(e.target.value))}>{phases.map((p:any,i:number)=><option key={i} value={i}>{p.name} · z={f(p.excavation_depth_m)} m · q={f(p.pressure_kPa)} kPa</option>)}</select></label>
+    <div className="grid grid-3"><Metric label="Déplacement maximal" value={phase.maximum_displacement_mm} unit="mm"/><Metric label="Triangles plastifiés (historique)" value={phase.plastic_triangle_count}/><Metric label="Triangles retirés" value={phase.removed_triangle_count}/><Metric label="Surface restante" value={phase.remaining_area_m2} unit="m²"/><Metric label="Poids restant" value={phase.remaining_weight_kN_m} unit="kN/m"/><Metric label="Bilan vertical" value={phase.vertical_balance_kN_m} unit="kN/m"/></div>
+    <MeshField o={{...o,...phase}} title="Carte de la phase sélectionnée" fields={fields}/>
+    <Plot series={[{label:"Déplacement maximal",color:"#2563eb",points:phases.map((p:any,i:number)=>({x:i+1,y:p.maximum_displacement_mm}))}]} xLabel="Phase" yLabel="Déplacement (mm)"/>
+    {o.small_strain_warning&&<p className="danger-text">Déformation &gt; 2 % dans au moins une phase : hypothèse de petites déformations à revoir.</p>}{o.tension_warning&&<p className="danger-text">Traction calculée : pas de coupure en traction dans cette loi ; scénario à revoir.</p>}
+    <p className="muted">Drucker–Prager associé avec écrouissage positif, sol sec ; géométrie non déformée. Aucune justification de stabilité ou d'exécution.</p></>;
+}
+
 export default function AdvancedResultView({slug,result}:{slug:string;result:unknown}){
   const envelope=result as {outputs?:Record<string,any>};const o=envelope?.outputs;if(!o)return null;
   const metric=(label:string,key:string,unit?:string)=><Metric key={key} label={label} value={o[key]} unit={unit}/>;
@@ -117,6 +130,7 @@ export default function AdvancedResultView({slug,result}:{slug:string;result:unk
   if(slug==="slab-strip")return <><div className="grid grid-3">{metric("Flèche maximale","maximum_displacement_mm","mm")}{metric("Moment nodal maximal","maximum_nodal_moment_kNm","kN·m")}{metric("Pression maximale","maximum_spring_pressure_kPa","kPa")}</div><Plot series={[{label:"Déplacement",color:"#2563eb",points:points(o.profile,"x_m","displacement_mm")}]} xLabel="x (m)" yLabel="Déplacement (mm)" reverseY/><Plot series={[{label:"Moment",color:"#dc2626",points:points(o.moment_diagram,"x_m","moment_kNm")}]} xLabel="x (m)" yLabel="Moment (kN·m)"/>{o.spring_tension_detected&&<p className="danger-text">Traction des ressorts : hypothèse de contact à revoir.</p>}</>;
   if(slug==="pressuremeter-curve")return <><div className="grid grid-3">{metric("Em sécant","Em_MPa","MPa")}{metric("pl interpolée","limit_pressure_interpolated_MPa","MPa")}{metric("pl*","net_limit_pressure_MPa","MPa")}</div><Plot series={[{label:"Volume corrigé à 60 s",color:"#2563eb",points:points(o.curve,"pressure_MPa","volume60_cm3")}]} xLabel="Pression (MPa)" yLabel="Volume total (cm³)"/><Plot series={[{label:"Fluage",color:"#dc2626",points:points(o.curve,"pressure_MPa","creep_cm3")}]} xLabel="Pression (MPa)" yLabel="Fluage (cm³)"/>{o.flags?.map((v:string,i:number)=><p key={i} className="danger-text">{v}</p>)}</>;
   if(slug==="geo-report")return <><div className="grid grid-3">{metric("Analyses retenues","analysis_count")}{metric("Analyses brouillon","draft_count")}</div><div className="notice">Instantané des données enregistrées. Note de travail non signée.</div>{(o.entries??[]).map((a:any)=><p key={a.id}>{a.module_code} · {a.title} · {a.calculation_version} · {a.status_at_snapshot}</p>)}</>;
+  if(slug==="fem-drucker-prager"||slug==="fem-excavation")return <ConstructionView key={slug+":"+String(o.phase_count)} o={o}/>;
   if(slug==="earth-pressure")return <Plot series={[{label:"Active",color:"#dc2626",points:points(o.diagram,"active_total_kPa","depth_m")},{label:"Au repos",color:"#64748b",points:points(o.diagram,"at_rest_total_kPa","depth_m")},{label:"Passive théorique",color:"#0f766e",points:points(o.diagram,"passive_total_kPa","depth_m")}]} xLabel="Pression (kPa)" yLabel="Profondeur (m)" reverseY/>;
   if(slug==="settlement-trough")return <Plot series={[{label:"Tassement",color:"#2563eb",points:points(o.profile,"offset_m","settlement_mm")}]} xLabel="Distance transversale (m)" yLabel="Tassement (mm)" reverseY/>;
   return null;

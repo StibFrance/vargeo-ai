@@ -26,7 +26,7 @@ export async function POST(req:Request,{params}:{params:Promise<{slug:string}>})
       calculationInput={...inputs,analyses:rows.map(a=>({...a,created_at:new Date(a.created_at).toISOString()}))};
     }
     const outputs=calculateModule(slug,calculationInput);
-    const code=Number(mod.code.slice(1)),calculationVersion=code>=41||code<=9||code===39?"2.5.1-pre":code>=35?"2.4.0-pre":code>=30?"2.3.0-pre":code>=24?"2.2.0-pre":code>=21?"2.1.0-pre":code>=10?"2.0.0-pre":"1.0.0";
+    const code=Number(mod.code.slice(1)),calculationVersion=code>=51?"3.0.0-pre":code>=41||code<=9||code===39?"2.5.1-pre":code>=35?"2.4.0-pre":code>=30?"2.3.0-pre":code>=24?"2.2.0-pre":code>=21?"2.1.0-pre":code>=10?"2.0.0-pre":"1.0.0";
     let analysisId:string|null=null;
     if(projectId){
       analysisId=await withDbTransaction(async tx=>{

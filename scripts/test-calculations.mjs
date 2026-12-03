@@ -264,3 +264,33 @@ assert.throws(()=>calculateModule("pollu",{substance:"X",concentration:-1,thresh
 const wetWall=calculateModule("stab",{H:2,phi:30,gamma:18,gammaSat:20,surcharge:0,waterHeight:2,baseWidth:2,wallWeight:100,baseFriction:.5,baseCohesion:0});
 near(wetWall.horizontal_actions_kN_per_m.total,26.41,.01);
 console.log("Revue M1–M9 : données manquantes/invalides rejetées, eau en contraintes effectives.");
+
+// M51/M52: independently derived homogeneous constrained compression,
+// local plastic consistency/apex, geostatic initial equilibrium and material removal.
+const nonlinear={width:4,nx:4,layers:"S;2;10;0;0;10;1;0;1;2",loadStart:0,loadEnd:4,pressure:100,steps:4};
+const nn=calculateModule("fem-drucker-prager",nonlinear);
+const Gnl=5000,Knl=10000/3,hardNl=1000,kNl=20;
+const exactStrain=(100-(2/3)*3*Gnl*kNl/(3*Gnl+hardNl))/(Knl+(2/3)*hardNl*2*Gnl/(3*Gnl+hardNl));
+near(nn.phases.at(-1).maximum_downward_mm,exactStrain*2000,.0001);
+assert.ok(nn.plastic_triangle_count>0);near(nn.phases.at(-1).vertical_balance_kN_m,0,.00001);
+assert.ok(nn.phases.at(-1).triangles.every(t=>t.yield_residual_kPa<=.00001));
+const nelastic=calculateModule("fem-drucker-prager",{...nonlinear,pressure:10});
+near(nelastic.phases.at(-1).maximum_downward_mm,2,.00001);assert.equal(nelastic.plastic_triangle_count,0);
+const refined=calculateModule("fem-drucker-prager",{...nonlinear,nx:8,layers:"S;2;10;0;0;10;1;0;1;4",steps:8});
+near(refined.phases.at(-1).maximum_downward_mm,nn.phases.at(-1).maximum_downward_mm,.0001);
+const point=moduleObject.exports.druckerPragerStep({G:5000,K:10000,a:.3,k:10,H:1000},{stress:[0,0,0,0],hard:0,branch:"elastic"},[.01,.01,.01,0]);
+assert.equal(point.branch,"apex");near(point.stress[0],point.stress[1],1e-8);near(point.yieldResidual,0,1e-8);
+const point2=moduleObject.exports.druckerPragerStep({G:5000,K:10000,a:.3,k:10,H:1000},{stress:[-50,-50,-50,0],hard:0,branch:"elastic"},[0,0,0,.04]);
+assert.equal(point2.branch,"cone");near(point2.yieldResidual,0,1e-8);
+assert.ok(point2.tangent.every((row,i)=>row.every((v,j)=>Math.abs(v-point2.tangent[j][i])<1e-8)));
+const excavation={width:8,nx:8,layers:"S;4;30;0.25;30;100;5;20;0.6;4",excavStart:2,excavEnd:6,phases:"A;1;0\nB;2;0",substeps:3};
+const cut=calculateModule("fem-excavation",excavation);
+near(cut.initial_equilibrium_residual_kN_m,0,1e-6);
+near(cut.phases[0].remaining_area_m2,28);near(cut.phases[1].remaining_area_m2,24);near(cut.phases[1].remaining_weight_kN_m,480);near(cut.phases[1].bottom_vertical_reaction_kN_m,-480,.001);
+assert.ok(cut.phases[1].removed_triangle_count>cut.phases[0].removed_triangle_count);
+assert.ok(cut.phases[1].maximum_upward_mm>0);
+const cutZero=calculateModule("fem-excavation",{...excavation,layers:"S;4;30;0.25;30;100;5;0;0.6;4"});
+near(cutZero.maximum_displacement_mm,0,1e-8);
+assert.throws(()=>calculateModule("fem-excavation",{...excavation,phases:"A;2;0\nB;1;0"}),/croissantes/);
+assert.throws(()=>calculateModule("fem-drucker-prager",{...nonlinear,layers:"S;2;10;0;0;0;1;20;0.1;2"}),/K0 initial/);
+console.log("M51/M52 : retour plastique cône/sommet, compression analytique, raffinement, équilibre K0 et excavation par retrait d'éléments OK.");

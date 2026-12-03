@@ -91,6 +91,8 @@ export function calculateModule(slug: string, raw: Record<string, unknown>) {
     case "slab-strip": return calcSlabStrip(raw);
     case "pressuremeter-curve": return calcPressuremeterCurve(raw);
     case "geo-report": return calcGeoReport(raw);
+    case "fem-drucker-prager": return calcFemConstruction(raw);
+    case "fem-excavation": return calcFemConstruction(raw,true);
     default: throw new Error("Module inconnu");
   }
 }
@@ -658,10 +660,15 @@ function meshLayers(r:AdvancedInput,kind:"elastic"|"hydraulic"):MeshLayer[]{
   if(a.length>8||a.reduce((s,l)=>s+l.nz,0)>30)throw new Error("Maillage limité à 8 couches et 30 divisions verticales au total.");
   return a;
 }
-function makeMesh(width:number,nx:number,layers:MeshLayer[],extraXs:number[]=[]):Mesh2D{
+function makeMesh(width:number,nx:number,layers:MeshLayer[],extraXs:number[]=[],extraZs:number[]=[]):Mesh2D{
   const xs=[...Array.from({length:nx+1},(_,i)=>width*i/nx),...extraXs].sort((a,b)=>a-b).filter((x,i,a)=>i===0||x-a[i-1]>1e-10*width);
   const zs=[0],rowLayers:number[]=[];let z=0;
   layers.forEach((l,i)=>{for(let j=1;j<=l.nz;j++){zs.push(z+l.h*j/l.nz);rowLayers.push(i);}z+=l.h;});
+  if(extraZs.length){
+    for(const depth of extraZs){if(depth>0&&depth<z&&!zs.some(x=>Math.abs(x-depth)<=1e-10*z))zs.push(depth);}
+    zs.sort((a,b)=>a-b);const interfaces=layers.map((_,i)=>layers.slice(0,i+1).reduce((s,l)=>s+l.h,0));
+    rowLayers.splice(0,rowLayers.length,...zs.slice(0,-1).map((a,i)=>interfaces.findIndex(v=>(a+zs[i+1])/2<v)));
+  }
   const height=z,nodes:MeshNode[]=zs.flatMap(z=>xs.map(x=>({x,z}))),tris:MeshTri[]=[];
   if(nodes.length>1100)throw new Error("Maillage trop volumineux.");
   const m=xs.length;
@@ -1221,4 +1228,192 @@ function validateLegacy(slug:string,r:Record<string,unknown>){
     }
     case "pollu":v("concentration",0,1e9);v("threshold",0,1e9,true);v("soilDensity",0,10,true);v("volume",0,1e9,true);break;
   }
+}
+
+/* M51–M52: small-strain plane strain, associative Drucker–Prager
+   with positive linear isotropic hardening and backward Euler cone return.
+   Stress order [xx,zz,yy,xz]; strain order [exx,ezz,eyy,gamma_xz].
+   Tension positive internally, z down; normal stress displayed compression positive.
+   No tension cutoff, independent dilation, groundwater, softening or large strain. */
+type DPModel={G:number;K:number;a:number;k:number;H:number};
+type DPState={stress:number[];hard:number;branch:"elastic"|"cone"|"apex"};
+type DPUpdate=DPState&{tangent:number[][];yieldResidual:number;multiplier:number};
+function dpInvariants(s:number[]){
+  const I=s[0]+s[1]+s[2],p=I/3,d=[s[0]-p,s[1]-p,s[2]-p,s[3]];
+  return {I,p,d,q:Math.sqrt(Math.max(0,1.5*(d[0]**2+d[1]**2+d[2]**2+2*d[3]**2)))};
+}
+function dpModel(E:number,nu:number,phi:number,c:number,H:number):DPModel{
+  const sin=Math.sin(rad(phi));
+  return {G:E/(2*(1+nu)),K:E/(3*(1-2*nu)),a:2*sin/(3-sin),k:6*c*Math.cos(rad(phi))/(3-sin),H};
+}
+function dpElasticMatrix(m:DPModel){
+  const l=m.K-2*m.G/3;
+  return [[l+2*m.G,l,0],[l,l+2*m.G,0],[0,0,m.G]];
+}
+export function druckerPragerStep(m:DPModel,old:DPState,deps:number[],needTangent=true):DPUpdate{
+  const {G,K,a,k,H}=m,l=K-2*G/3,tr=deps[0]+deps[1]+deps[2],trial=old.stress.map((s,i)=>s+(i===3?G*deps[3]:l*tr+2*G*deps[i]));
+  const v=dpInvariants(trial),strength=k+H*old.hard,f=v.q+a*v.I-strength;
+  const elastic=dpElasticMatrix(m),tol=1e-10*Math.max(1,v.q,Math.abs(a*v.I),strength);
+  if(f<=tol)return {...old,stress:trial,branch:"elastic",tangent:elastic,yieldResidual:f,multiplier:0};
+  const coneDen=3*G+9*K*a*a+H,apexDen=9*K*a*a+H;
+  let dl=f/coneDen,branch:"cone"|"apex"="cone";
+  if(v.q-3*G*dl<=0){
+    // Subgradient at q=0, with isotropic hardening in the yield radius.
+    if(a<=0)throw new Error("Retour au sommet inattendu pour le critère de von Mises.");
+    dl=(a*v.I-strength)/apexDen;branch="apex";
+    if(dl<0||dl+1e-12<v.q/(3*G))throw new Error("Retour plastique au sommet incohérent.");
+  }
+  const scale=branch==="apex"?0:1-3*G*dl/v.q,pnew=v.p-3*K*a*dl;
+  const stress=v.d.map((s,i)=>scale*s+(i<3?pnew:0)),hard=old.hard+dl,nv=dpInvariants(stress),residual=nv.q+a*nv.I-k-H*hard;
+  if(!Number.isFinite(dl)||dl<0||Math.abs(residual)>1e-7*Math.max(1,nv.q,Math.abs(a*nv.I),k+H*hard))throw new Error("Retour plastique : condition de cohérence non satisfaite.");
+  const tangent=Array.from({length:3},()=>[0,0,0]);
+  if(needTangent){
+    // Analytic algorithmic tangent for the in-plane strain components [ex,ez,gxz].
+    const D=[[l+2*G,l,0],[l,l+2*G,0],[l,l,0],[0,0,G]],rows=[0,1,3];
+    for(let j=0;j<3;j++){
+      const dI=D[0][j]+D[1][j]+D[2][j],dq=v.q>0?1.5*(v.d[0]*D[0][j]+v.d[1]*D[1][j]+v.d[2]*D[2][j]+2*v.d[3]*D[3][j])/v.q:0;
+      const ddl=branch==="apex"?a*dI/apexDen:(dq+a*dI)/coneDen,dp=dI/3-3*K*a*ddl;
+      const ds=branch==="apex"?0:-3*G*(ddl/v.q-dl*dq/v.q**2);
+      for(let i=0;i<3;i++){const rr=rows[i];tangent[i][j]=(rr<3?dp:0)+scale*(D[rr][j]-(rr<3?dI/3:0))+v.d[rr]*ds;}
+    }
+    // Associated flow tangent is symmetric. Tiny elastic regularization only
+    // regularizes the Newton direction at cone apex; equilibrium uses actual stress.
+    for(let i=0;i<3;i++)for(let j=i;j<3;j++){
+      const v=.5*(tangent[i][j]+tangent[j][i])+1e-9*elastic[i][j];tangent[i][j]=v;tangent[j][i]=v;
+    }
+  }
+  return {stress,hard,branch,tangent,yieldResidual:residual,multiplier:dl};
+}
+type ConstructionLayer=MeshLayer&{model:DPModel;gamma:number;K0:number};
+type ConstructionStage={name:string;depth:number;q:number;steps:number};
+function constructionLayers(r:AdvancedInput):ConstructionLayer[]{
+  const rows=inputRows(r,"layers",10).map(([name,h,E,nu,phi,c,H,g,K0,nz])=>{
+    const thickness=requiredNumber(h,"Épaisseur",.05,500),modulus=requiredNumber(E,"E",.01,1e5),poisson=requiredNumber(nu,"ν",0,.45),friction=requiredNumber(phi,"φ",0,45),cohesion=requiredNumber(c,"c",0,10000),hardening=requiredNumber(H,"Hiso",.01,1e5),gamma=requiredNumber(g,"γ",0,40),k0=requiredNumber(K0,"K0",.05,5),n=requiredNumber(nz,"Subdivisions",1,16);
+    if(!Number.isInteger(n))throw new Error("Nombre de subdivisions entier requis.");
+    return {name,h:thickness,p1:modulus,p2:poisson,nz:n,model:dpModel(modulus*1000,poisson,friction,cohesion,hardening*1000),gamma,K0:k0};
+  });
+  if(rows.length>6||rows.reduce((s,l)=>s+l.nz,0)>16)throw new Error("Maillage non linéaire limité à 6 couches et 16 subdivisions verticales avant alignement.");
+  return rows;
+}
+function calcFemConstruction(r:AdvancedInput,excavation=false){
+  const W=num(r,"width",.1,1000),nx=intInput(r,"nx",4,16),layers=constructionLayers(r),height=layers.reduce((s,l)=>s+l.h,0);
+  let left=0,right=W,stages:ConstructionStage[];
+  if(excavation){
+    left=num(r,"excavStart",0,W);right=num(r,"excavEnd",0,W);
+    if(left<=.02*W||right>=.98*W||right<=left)throw new Error("La fouille doit être intérieure, avec deux plateformes latérales.");
+    const steps=intInput(r,"substeps",1,8);
+    stages=inputRows(r,"phases",3).map(([name,d,q])=>({name,depth:requiredNumber(d,"Profondeur",0,.95*height,true),q:requiredNumber(q,"Surcharge",0,100000),steps}));
+    if(stages.length>4||stages.some((s,i)=>i>0&&s.depth<=stages[i-1].depth)||new Set(stages.map(s=>s.name)).size!==stages.length)throw new Error("1 à 4 phases distinctes, profondeurs strictement croissantes.");
+  }else{
+    left=num(r,"loadStart",0,W);right=num(r,"loadEnd",0,W);
+    if(right<=left)throw new Error("Intervalle de chargement invalide.");
+    const q=num(r,"pressure",0,100000),steps=intInput(r,"steps",1,10);
+    stages=Array.from({length:steps},(_,i)=>({name:"Charge "+(i+1),depth:0,q:q*(i+1)/steps,steps:1}));
+  }
+  const mesh=makeMesh(W,nx,layers,excavation?[left,right]:[],excavation?stages.map(s=>s.depth):[]);
+  if(mesh.nodes.length>550)throw new Error("Maillage non linéaire limité à 550 nœuds.");
+  const nd=mesh.nodes.length*2,all=mesh.tris.map((_,i)=>i);
+  const elements=mesh.tris.map(t=>({...t,ids2:t.ids.flatMap(i=>[2*i,2*i+1]),B:[[t.b[0],0,t.b[1],0,t.b[2],0],[0,t.c[0],0,t.c[1],0,t.c[2]],[t.c[0],t.b[0],t.c[1],t.b[1],t.c[2],t.b[2]]],x:t.ids.reduce((s,i)=>s+mesh.nodes[i].x,0)/3,z:t.ids.reduce((s,i)=>s+mesh.nodes[i].z,0)/3}));
+  const stressAt=(layer:number,z:number)=>{
+    let depth=0,vertical=0;
+    for(let i=0;i<layers.length;i++){const h=Math.max(0,Math.min(layers[i].h,z-depth));vertical+=layers[i].gamma*h;depth+=layers[i].h;}
+    const h=layers[layer].K0*vertical;
+    return [-h,-vertical,-h,0];
+  };
+  let committed:DPState[]=elements.map(t=>{
+    const stress=stressAt(t.layer,t.z),m=layers[t.layer].model,v=dpInvariants(stress),f=v.q+m.a*v.I-m.k;
+    if(f>1e-8*Math.max(1,v.q,m.k))throw new Error("État K0 initial hors critère plastique dans "+layers[t.layer].name+" : revoir les paramètres.");
+    return {stress,hard:0,branch:"elastic"};
+  });
+  const initialStress=committed.map(s=>[...s.stress]);
+  let u=Array(nd).fill(0) as number[];
+  const activeAt=(depth:number)=>all.filter(i=>!excavation||!(elements[i].x>left&&elements[i].x<right&&elements[i].z<depth));
+  function restraints(active:number[]){
+    const used=new Set(active.flatMap(i=>elements[i].ids)),fixed=new Map<number,number>();
+    mesh.nodes.forEach((p,i)=>{
+      if(!used.has(i)||Math.abs(p.z-height)<1e-9){fixed.set(2*i,0);fixed.set(2*i+1,0);}
+      else if(Math.abs(p.x)<1e-9||Math.abs(p.x-W)<1e-9)fixed.set(2*i,0);
+    });
+    const free=Array.from({length:nd},(_,i)=>i).filter(i=>!fixed.has(i));
+    return {used,fixed,free};
+  }
+  function external(active:number[],stage:ConstructionStage){
+    const f=Array(nd).fill(0) as number[];
+    for(const i of active){const t=elements[i],w=layers[t.layer].gamma*t.area/3;for(const id of t.ids)f[2*id+1]+=w;}
+    const intervals=excavation?[[0,left],[right,W]]:[[left,right]];
+    for(let i=0;i<mesh.xs.length-1;i++){
+      const x0=mesh.xs[i],x1=mesh.xs[i+1];
+      for(const [a0,b0] of intervals){
+        const a=Math.max(x0,a0),b=Math.min(x1,b0);if(b<=a)continue;
+        const qr=stage.q*((b-x0)**2-(a-x0)**2)/(2*(x1-x0));
+        f[2*i+1]+=stage.q*(b-a)-qr;f[2*(i+1)+1]+=qr;
+      }
+    }
+    return f;
+  }
+  function internal(active:number[],states:DPState[]){
+    const f=Array(nd).fill(0) as number[];
+    for(const i of active){
+      const t=elements[i],s=states[i].stress,stress=[s[0],s[1],s[3]];
+      for(let j=0;j<6;j++)f[t.ids2[j]]+=t.area*t.B.reduce((v,row,k)=>v+row[j]*stress[k],0);
+    }return f;
+  }
+  function evaluate(active:number[],trial:number[],wantK:boolean){
+    const f=Array(nd).fill(0) as number[],K=sparseMatrix(nd),states=[...committed];
+    let yieldError=0;
+    for(const i of active){
+      const t=elements[i],du=t.ids2.map(j=>trial[j]-u[j]),e=t.B.map(row=>vecDot(row,du)),s=druckerPragerStep(layers[t.layer].model,committed[i],[e[0],e[1],0,e[2]],wantK);
+      states[i]=s;yieldError=Math.max(yieldError,s.yieldResidual);
+      const stress=[s.stress[0],s.stress[1],s.stress[3]];
+      for(let j=0;j<6;j++)f[t.ids2[j]]+=t.area*t.B.reduce((v,row,k)=>v+row[j]*stress[k],0);
+      if(wantK){
+        const DB=s.tangent.map(row=>Array.from({length:6},(_,j)=>row.reduce((v,x,k)=>v+x*t.B[k][j],0)));
+        for(let j=0;j<6;j++)for(let k=0;k<6;k++)addEntry(K,t.ids2[j],t.ids2[k],t.area*t.B.reduce((v,row,m)=>v+row[j]*DB[m][k],0));
+      }
+    }return {internal:f,K,states,yieldError};
+  }
+  const initial=external(all,{name:"Initial",depth:0,q:0,steps:1}),initialInternal=internal(all,committed),initialFree=restraints(all).free,initialResidual=norm2(initialFree.map(i=>initial[i]-initialInternal[i]));
+  if(initialResidual>1e-8*Math.max(1,norm2(initial)))throw new Error("État K0 initial non équilibré sur le maillage.");
+  let iterationsTotal=0;
+  const phaseResults=stages.map(stage=>{
+    const active=activeAt(stage.depth),{used,fixed,free}=restraints(active),target=external(active,stage);
+    const start=internal(active,committed),maxScale=Math.max(1,norm2(free.map(i=>target[i])),norm2(free.map(i=>start[i])));
+    let phaseIterations=0,finalResidual=0,finalYield=0;
+    // At a new geometry, initially balance retained stresses by equivalent
+    // nodal release forces. Remove them progressively down to the actual loads.
+    for(let sub=1;sub<=stage.steps;sub++){
+      const frac=sub/stage.steps,rhs=target.map((v,i)=>start[i]+frac*(v-start[i]));
+      let trial=[...u],done=false;
+      for(let it=0;it<32;it++){
+        const s=evaluate(active,trial,true),res=rhs.map((v,i)=>v-s.internal[i]),error=norm2(free.map(i=>res[i]));
+        if(error<=1e-8*maxScale){
+          u=trial;committed=s.states;phaseIterations+=it;finalResidual=error;finalYield=s.yieldError;done=true;break;
+        }
+        const correction=sparseDirichlet(s.K,res,fixed).u;
+        let alpha=1,accepted=false;
+        for(let ls=0;ls<16;ls++){
+          const next=trial.map((v,i)=>v+alpha*correction[i]),check=evaluate(active,next,false),norm=norm2(free.map(i=>rhs[i]-check.internal[i]));
+          if(norm<=error*(1-1e-4*alpha)||norm<=1e-8*maxScale){trial=next;accepted=true;break;}
+          alpha/=2;
+        }
+        if(!accepted)throw new Error("Newton : recherche de pas non convergente, phase "+stage.name+", incrément "+sub+". Réduire les incréments ou revoir le modèle.");
+      }
+      if(!done)throw new Error("Newton : non-convergence, phase "+stage.name+", incrément "+sub+". Aucun résultat partiel n'est validé.");
+    }
+    iterationsTotal+=phaseIterations;
+    const finalInternal=internal(active,committed),body=active.reduce((s,i)=>s+elements[i].area*layers[elements[i].layer].gamma,0),load=stage.q*(excavation?W-(right-left):right-left),reaction=mesh.nodes.reduce((s,p,i)=>s+(used.has(i)&&Math.abs(p.z-height)<1e-9?finalInternal[2*i+1]-target[2*i+1]:0),0),balance=body+load+reaction;
+    if(Math.abs(balance)>1e-5*Math.max(1,body+load))throw new Error("Équilibre vertical non satisfait en "+stage.name+".");
+    const nodes=mesh.nodes.map((p,i)=>({id:i,x_m:p.x,depth_m:p.z,active:used.has(i),ux_mm:round(u[2*i]*1000,8),uz_down_mm:round(u[2*i+1]*1000,8),displacement_mm:round(Math.hypot(u[2*i],u[2*i+1])*1000,8)}));
+    const triangles=active.map(i=>{
+      const t=elements[i],s=committed[i],v=dpInvariants(s.stress),eps=t.B.map(row=>vecDot(row,t.ids2.map(j=>u[j]))),principalMax=Math.max(s.stress[2],(s.stress[0]+s.stress[1])/2+Math.hypot((s.stress[0]-s.stress[1])/2,s.stress[3]));
+      return {id:i,node_ids:t.ids,layer:layers[t.layer].name,uz_down_mm:round(t.ids.reduce((a,j)=>a+u[2*j+1]*1000,0)/3,8),sigma_z_compression_kPa:round(-s.stress[1],7),sigma_x_compression_kPa:round(-s.stress[0],7),sigma_out_of_plane_compression_kPa:round(-s.stress[2],7),delta_sigma_z_compression_kPa:round(initialStress[i][1]-s.stress[1],7),mean_compression_kPa:round(-v.p,7),deviator_kPa:round(v.q,7),plastic_multiplier:round(s.hard,10),last_branch:s.branch,maximum_tensile_principal_kPa:round(Math.max(0,principalMax),7),strain_norm:Math.hypot(eps[0],eps[1],eps[2]/Math.SQRT2),yield_residual_kPa:v.q+layers[t.layer].model.a*v.I-layers[t.layer].model.k-layers[t.layer].model.H*s.hard};
+    });
+    const activeNodes=nodes.filter(n=>n.active),area=active.reduce((s,i)=>s+elements[i].area,0),expectedArea=W*height-(excavation?(right-left)*stage.depth:0);
+    if(Math.abs(area-expectedArea)>1e-8*Math.max(1,expectedArea))throw new Error("Surface de matière restante incohérente : vérifier le maillage.");
+    return {name:stage.name,excavation_depth_m:stage.depth,pressure_kPa:stage.q,active_triangle_count:active.length,removed_triangle_count:all.length-active.length,remaining_area_m2:round(area,8),removed_area_m2:round(W*height-area,8),remaining_weight_kN_m:round(body,8),applied_surface_load_kN_m:round(load,8),bottom_vertical_reaction_kN_m:round(reaction,8),vertical_balance_kN_m:round(balance,8),free_dof_residual_kN_m:finalResidual,max_yield_violation_kPa:finalYield,newton_iterations:phaseIterations,plastic_triangle_count:triangles.filter(t=>t.plastic_multiplier>1e-10).length,tension_triangle_count:triangles.filter(t=>t.maximum_tensile_principal_kPa>1e-5).length,maximum_strain_norm:Math.max(...triangles.map(t=>t.strain_norm)),maximum_displacement_mm:Math.max(...activeNodes.map(n=>n.displacement_mm)),maximum_downward_mm:Math.max(0,...activeNodes.map(n=>n.uz_down_mm)),maximum_upward_mm:Math.max(0,...activeNodes.map(n=>-n.uz_down_mm)),nodes,triangles};
+  });
+  const last=phaseResults[phaseResults.length-1],peakStrain=Math.max(...phaseResults.map(p=>p.maximum_strain_norm));
+  return {...advanced(excavation?"MEF CST non linéaire, Drucker-Prager associé, retrait d'éléments et relaxation":"MEF CST non linéaire, Drucker-Prager associé, chargement incrémental","Prototype : écrouissage positif, écoulement associé (dilatance potentiellement excessive), pas de coupure traction, eau, cap ni loi Mohr-Coulomb exacte. Contraintes initiales K0 et γ du sol sec. Vérifier sensibilité au maillage, paramètres, incréments, équilibre et comparaison externe. Aucun facteur de sécurité ni validation d'exécution.",{
+    width_m:W,height_m:height,node_count:mesh.nodes.length,initial_triangle_count:all.length,initial_equilibrium_residual_kN_m:initialResidual,initial_area_m2:W*height,phase_count:phaseResults.length,newton_iterations:iterationsTotal,plastic_triangle_count:last.plastic_triangle_count,active_triangle_count:last.active_triangle_count,removed_triangle_count:last.removed_triangle_count,remaining_area_m2:last.remaining_area_m2,maximum_displacement_mm:last.maximum_displacement_mm,maximum_strain_norm:peakStrain,small_strain_warning:peakStrain>.02,tension_warning:phaseResults.some(p=>p.tension_triangle_count>0),phases:phaseResults,full_mohr_coulomb_completed:false,groundwater_coupling_completed:false,stability_factor_calculated:false,excavation_elements_deactivated:excavation,qualification_status:"prototype non qualifié"
+  }),calculation_scope:"MEF 2D non linéaire expérimental ; aucun usage d'exécution sans qualification indépendante"};
 }

@@ -1,6 +1,6 @@
 # VarGéo.AI V2 professionnelle
 
-Plateforme web d'ingénierie géotechnique assistée par IA, structurée autour de 50 modules de calcul et d'aide à l'expertise et d'un orchestrateur multi-agents.
+Plateforme web d'ingénierie géotechnique assistée par IA, structurée autour de 52 modules de calcul et d'aide à l'expertise et d'un orchestrateur multi-agents.
 
 ## Fonctionnalités
 
@@ -71,6 +71,10 @@ Voir `docs/DEPLOYMENT.md`.
 
 ## Recette et qualification
 
-- `npm run test:qualification` : 50 contre-vérifications numériques et tests de déterminisme/entrée vide.
+- `npm run test:qualification` : 52 contre-vérifications numériques et tests de déterminisme/entrée vide.
 - `npm run test:integration` : essais HTTP et PostgreSQL local jetable (voir workflow CI, refus des bases non isolées).
 - `docs/QUALIFICATION_MATRIX.md` : matrice, protocole et fiche de qualification externe non signée. Aucun moteur n'est déclaré qualifié indépendamment.
+
+## V3.0-pre — moteur non linéaire
+
+M51 : MEF 2D Drucker-Prager associé, écrouissage positif, état K0, chargement incrémental. M52 : excavation intérieure progressive par désactivation de triangles et retrait du poids propre, mémoire plastique. Prototypes non qualifiés ; voir `docs/GEO5_COMPETITIVE_ROADMAP.md` et `docs/ENGINEERING_VALIDATION.md`.

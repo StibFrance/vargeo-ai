@@ -10,6 +10,8 @@ export async function loadTs(path){
 export const {MODULES}=await loadTs("src/lib/modules.ts");
 export const {calculateModule}=await loadTs("src/lib/calculations.ts");
 const explicit={
+  "fem-drucker-prager":{width:4,nx:4,layers:"S;2;10;0;0;10;1;0;1;2",loadStart:0,loadEnd:4,pressure:100,steps:4},
+  "fem-excavation":{width:8,nx:8,layers:"S;4;30;0.25;30;100;5;20;0.6;4",excavStart:2,excavEnd:6,phases:"A;1;0\nB;2;0",substeps:3},
   strat:{horizons:"Argile;2;19;22;15;8;0.9\nMarne;3;21;28;25;20;1.8"},
   pressio:{pressio:"1;8;1.2;0.1\n2;10;1.5;0.1"},
   sensor:{series:"2026-09-01;0\n2026-09-08;0.5\n2026-09-15;1"},
