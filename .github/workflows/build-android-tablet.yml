@@ -39,7 +39,10 @@ jobs:
       - name: Shared engine, web bundle and local database tests
         run: npm install && npm test
       - name: Android SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+          log-accepted-android-sdk-licenses: "false"
       - name: Build signed pilot APK and instrumentation tests
         run: gradle :app:assembleRelease :app:assembleReleaseAndroidTest --no-daemon
       - name: Verify APK, manifest and checksums
