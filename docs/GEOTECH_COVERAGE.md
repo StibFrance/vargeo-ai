@@ -115,3 +115,7 @@ M35–M40 : version 2.4.0-pre, en pré-dimensionnement ou aide à la décision. 
 | M50 GEO REPORT | Instantané de calculs et note imprimable | Notes normatives signées, qualification et export graphique complet Word |
 
 50 modules présents, 2.5.0-pre. Pas de revendication d'équivalence à GEO5/PLAXIS ; les écarts résiduels restent ouverts.
+
+## Revue de qualification V2.5.1-pre
+
+Contrôles des données héritées, clarification E/Em, correction de la poussée avec nappe en M4, vérification des tableaux de nature GTR 2024 et signalement des frontières. La contre-vérification numérique et la recette PostgreSQL/HTTP sont distinctes de la qualification métier indépendante, non signée. Voir `docs/QUALIFICATION_MATRIX.md`.

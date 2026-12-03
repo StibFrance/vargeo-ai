@@ -39,6 +39,7 @@ function lines(value: unknown) {
 }
 
 export function calculateModule(slug: string, raw: Record<string, unknown>) {
+  validateLegacy(slug,raw);
   switch (slug) {
     case "strat": return calcStrat(raw);
     case "pressio": return calcPressio(raw);
@@ -159,26 +160,31 @@ function calcStab(raw: Record<string, unknown>) {
   const H=n(raw.H), phi=n(raw.phi), gamma=n(raw.gamma), surcharge=n(raw.surcharge), Hw=Math.min(Math.max(n(raw.waterHeight),0),H), B=n(raw.baseWidth), W=n(raw.wallWeight), mu=n(raw.baseFriction), cb=n(raw.baseCohesion);
   if(H<=0||B<=0||W<=0) throw new Error("Géométrie ou poids du mur invalide.");
   const Ka=Math.tan(Math.PI/4-(phi*Math.PI/180)/2)**2;
-  const PaSoil=0.5*Ka*gamma*H**2;
+  // Effective soil stress below the water table; water pressure added once.
+  const gs=Hw>0?Number(String(raw.gammaSat).replace(',', '.')):gamma;
+  const delta=gs-9.81-gamma;
+  const PaSoil=0.5*Ka*(gamma*H**2+delta*Hw**2);
   const PaQ=Ka*surcharge*H;
   const Pw=0.5*9.81*Hw**2;
   const Htot=PaSoil+PaQ+Pw;
-  const Mover=PaSoil*H/3+PaQ*H/2+Pw*Hw/3;
+  const Mover=Ka*(gamma*H**3+delta*Hw**3)/6+PaQ*H/2+Pw*Hw/3;
   const Mres=W*B/2;
   const Rslide=mu*W+cb*B;
   const fsSlide=Htot>0?Rslide/Htot:Infinity;
   const fsOver=Mover>0?Mres/Mover:Infinity;
   const e=Mover/W;
   const qavg=W/B;
-  const qmax=qavg*(1+6*e/B), qmin=qavg*(1-6*e/B);
+  const x=B/2-e,full=Math.abs(e)<=B/6,contact=x>0&&x<B;
+  const qmax=!contact?null:full?qavg*(1+6*Math.abs(e)/B):2*W/(3*Math.min(x,B-x)),qmin=!contact?null:full?Math.max(0,qavg*(1-6*Math.abs(e)/B)):0;
   return {
     Ka: round(Ka,3),
     horizontal_actions_kN_per_m: { soil: round(PaSoil,2), surcharge: round(PaQ,2), water: round(Pw,2), total: round(Htot,2) },
     safety_indicators: { sliding: Number.isFinite(fsSlide)?round(fsSlide,2):null, overturning: Number.isFinite(fsOver)?round(fsOver,2):null },
     resultant_eccentricity_m: round(e,3),
     middle_third_check: Math.abs(e)<=B/6,
-    base_pressure_kPa_per_m: { min: round(qmin,1), max: round(qmax,1) },
-    engineering_note: "Contrôle local de mur gravitaire selon hypothèses simplifiées de Rankine. Vérifier stabilité générale, drainage, sismicité, frottement interface et combinaisons de calcul."
+    base_pressure_kPa_per_m: { min: qmin===null?null:round(qmin,1), max: qmax===null?null:round(qmax,1) },
+    contact_valid:contact, full_contact:contact&&full,
+    engineering_note: "Contrôle local de mur gravitaire simplifié ; poids centré, contraintes effectives et pression hydrostatique, aucune sous-pression sous base. Contact sans traction. Vérifier stabilité générale, drainage, soulèvement, sismicité, interfaces et combinaisons de calcul."
   };
 }
 
@@ -230,7 +236,7 @@ function calcHydro(raw: Record<string, unknown>) {
 function calcPollu(raw: Record<string, unknown>) {
   const c=n(raw.concentration), threshold=n(raw.threshold), rho=n(raw.soilDensity), volume=n(raw.volume); if(threshold<=0||rho<=0||volume<=0) throw new Error("Paramètres de comparaison invalides.");
   const soilMassKg=rho*volume*1000; const contaminantKg=c*soilMassKg/1e6; const ratio=c/threshold;
-  return {substance:String(raw.substance??"Substance"), concentration_mg_kg:round(c,2), project_comparison_value_mg_kg:round(threshold,2), comparison_ratio:round(ratio,3), indicative_soil_mass_t:round(soilMassKg/1000,1), indicative_contaminant_mass_kg:round(contaminantKg,2), screening_status:ratio>1?"au-dessus de la valeur de comparaison":"au-dessous de la valeur de comparaison", engineering_note:"Calcul de masse indicatif et comparaison de screening. L'acceptabilité dépend des usages, voies d'exposition, fonds géochimiques et filières de gestion."};
+  return {substance:String(raw.substance??"Substance"), concentration_mg_kg:round(c,2), project_comparison_value_mg_kg:round(threshold,2), comparison_ratio:round(ratio,3), indicative_soil_mass_t:round(soilMassKg/1000,1), indicative_contaminant_mass_kg:round(contaminantKg,2), screening_status:ratio>1?"au-dessus de la valeur de comparaison":ratio===1?"égal à la valeur de comparaison":"au-dessous de la valeur de comparaison", engineering_note:"Calcul de masse indicatif et comparaison de screening. L'acceptabilité dépend des usages, voies d'exposition, fonds géochimiques et filières de gestion."};
 }
 
 /* M10–M20 : moteurs analytiques indépendants, non validés normativement.
@@ -960,7 +966,7 @@ function calcGtrPro(r:AdvancedInput){
   else if(f>35){
     family="F";
     if(ip!==null)add(ip<=12?"F1":ip<=22?"F2":ip<=40?"F3":ip<=55?"F4":"F4+ (étude spécifique)");
-    if(vbs!==null)add(vbs<=2.5?"F1":vbs<=6?"F2":vbs<=8?"F3":"F4");
+    if(vbs!==null){if(vbs===8){add("F3/F4 (borne VBS=8)");flags.push("VBS = 8 : borne non attribuée automatiquement dans les tableaux détaillés.");}else add(vbs<=2.5?"F1":vbs<=6?"F2":vbs<8?"F3":"F4");}
     if(ip!==null&&ip>55)flags.push("IP > 55 : étude spécifique, aucun emploi déduit.");
   }else if(f>15&&f<=35){
     family="I";
@@ -981,7 +987,7 @@ function calcGtrPro(r:AdvancedInput){
   if(["F","I"].includes(family??"")&&ip===null&&vbs===null)flags.push("IP et VBS non fournis : sous-classe indéterminée.");
   if(candidates.length>1)flags.push("Critères divergents ou frontière : aucun code unique retenu.");
   if(candidates.length===1&&family!=="VC"&&!candidates[0].includes("étude spécifique")&&flags.length===0)code=candidates[0];
-  return {method:"Aide à la lecture du tableau synoptique GTR mai 2023, fascicule 2, p. 12–16",calculation_scope:"Identification indicative de nature ; état hydrique et conditions d'emploi non classés",engineering_note:"Référentiel de départ GTR 2023 ; vérifier l'édition 2024 et les exigences du projet. Les classes candidates ne constituent pas une classification certifiée. Aucune aptitude au traitement, au réemploi ou au compactage déduite automatiquement.",family_candidate:family,nature_code_candidate:code,alternative_candidates:candidates,flags,material_nature:nature,dmax_mm:D,fines_pct:f,passing_2mm_pct:p2,sand_fraction_pct:round(p2-f,6),gravel_and_coarser_fraction_pct:round(100-p2,6),cu,ip,vbs,wn_pct:wn,wopn_pct:wopn,wn_over_wopn:wn!==null&&wopn!==null?round(wn/wopn,6):null,ipi,hydric_state_classified:false,employment_validated:false,source_reference:"GTR IDRRIM/Cerema, fascicule 2, mai 2023 ; https://www.ensemble77.fr/wp-content/uploads/2023/12/gtr_2023_fascicule_2.pdf"};
+  return {method:"Aide à la lecture des tableaux GTR 2024, fascicule 2, p. 12–17",calculation_scope:"Identification indicative de nature ; état hydrique et conditions d'emploi non classés",engineering_note:"Tableaux de nature comparés au GTR 2024 ; vérifier les données, bornes et exigences du projet. Les classes candidates ne constituent pas une classification certifiée. Aucune aptitude au traitement, au réemploi ou au compactage déduite automatiquement.",family_candidate:family,nature_code_candidate:code,alternative_candidates:candidates,flags,material_nature:nature,dmax_mm:D,fines_pct:f,passing_2mm_pct:p2,sand_fraction_pct:round(p2-f,6),gravel_and_coarser_fraction_pct:round(100-p2,6),cu,ip,vbs,wn_pct:wn,wopn_pct:wopn,wn_over_wopn:wn!==null&&wopn!==null?round(wn/wopn,6):null,ipi,hydric_state_classified:false,employment_validated:false,source_reference:"GTR IDRRIM/Cerema, fascicule 2, édition 2024 ; https://dtrf.cerema.fr/pdf/pj/Dtrf/0008/Dtrf-0008759/DT9141.pdf?openerPage=notice"};
 }
 function calcVariantPro(r:AdvancedInput){
   const years=intInput(r,"horizon",1,100),rate=num(r,"discount",0,50)/100;
@@ -1181,4 +1187,38 @@ function calcGeoReport(r:AdvancedInput){
   if(new Set(entries.map(a=>a.id)).size!==entries.length)throw new Error("Analyses dupliquées.");
   if(JSON.stringify(entries).length>3_000_000)throw new Error("Instantané trop volumineux : réduire la sélection.");
   return {method:"Instantané traçable des analyses enregistrées",calculation_scope:"Note de travail ; revue indépendante requise",title:r.title.trim(),analysis_count:entries.length,draft_count:entries.filter(a=>a.status_at_snapshot==="draft").length,engineering_note:"Statuts constatés à la date de création. Un statut validé ne certifie pas le moteur. Note sans signature ni conclusion normative automatique.",entries,automatic_approval:false};
+}
+
+/* Qualification review: legacy modules must not replace omitted or nonphysical data by zero. */
+function validateLegacy(slug:string,r:Record<string,unknown>){
+  const v=(key:string,min=0,max=1e9,positive=false)=>num(r,key,min,max,positive);
+  switch(slug){
+    case "strat":{
+      for(const [,h,g,p,c,e,pl] of inputRows(r,"horizons",7)){requiredNumber(h,"Épaisseur",0,1000,true);requiredNumber(g,"Poids volumique",0,40,true);requiredNumber(p,"φ",0,60);requiredNumber(c,"c",0,1e6);requiredNumber(e,"Em",0,1e6,true);requiredNumber(pl,"pl*",0,100,true);}break;
+    }
+    case "pressio":{
+      const depths=new Set<number>();
+      for(const [d,e,p,o] of inputRows(r,"pressio",4)){const z=requiredNumber(d,"Profondeur",0,10000),pl=requiredNumber(p,"pl",0,100,true),p0=requiredNumber(o,"p0",0,100);requiredNumber(e,"Em",0,1e6,true);if(p0>=pl)throw new Error("pl doit être supérieure à p0 ; essai à revoir.");if(depths.has(z))throw new Error("Profondeur dupliquée ; séparer les sondages.");depths.add(z);}break;
+    }
+    case "fonda":{
+      if(n(r.B)<=0||n(r.L)<=0)throw new Error("Dimensions de fondation invalides.");
+      v("B",0,1000,true);v("L",0,1000,true);v("D",0,1000);v("gamma",0,40,true);v("phi",0,55);v("c",0,1e6);v("servicePressure");v("FS",1,100);v("Em",0,1e6,true);v("nu",0,.49);break;
+    }
+    case "stab":{
+      const H=v("H",0,1000,true),g=v("gamma",0,40,true),Hw=v("waterHeight",0,H);
+      v("phi",0,50);v("surcharge");v("baseWidth",0,1000,true);v("wallWeight",0,1e9,true);v("baseFriction",0,2);v("baseCohesion",0,1e6);
+      if(Hw>0){const gs=v("gammaSat",9.81,40,true);if(gs<g)throw new Error("Poids volumique saturé inférieur au poids volumique hors nappe.");}break;
+    }
+    case "sensor":{
+      if(lines(r.series).length<2)throw new Error("Deux mesures datées au minimum sont nécessaires.");
+      const seen=new Set<number>();for(const [d,x] of inputRows(r,"series",2)){const t=Date.parse(d);if(!Number.isFinite(t)||seen.has(t))throw new Error("Date invalide ou dupliquée.");seen.add(t);requiredNumber(x,"Mesure",-1e9,1e9);}
+      const w=v("warningThreshold"),a=v("alertThreshold");if(a>0&&w>0&&a<w)throw new Error("Seuil d'alerte inférieur au seuil de vigilance.");break;
+    }
+    case "struct":v("span",0,1000,true);v("tributaryWidth",0,1000,true);v("deadLoad");v("liveLoad");v("serviceAxial");v("footingB",0,1000,true);v("footingL",0,1000,true);break;
+    case "enviro":for(const [,p,s,c] of inputRows(r,"risks",4)){requiredNumber(p,"Probabilité",1,5);requiredNumber(s,"Gravité",1,5);requiredNumber(c,"Maîtrise",0,100);}break;
+    case "hydro":{
+      v("Q",0,1000);v("length",0,10000,true);v("area",0,1e8,true);v("headLoss",0,10000,true);const Q=v("pumpQ",0,1000),s=v("drawdown",0,10000),r1=v("radius",0,1e7,true),r2=v("wellRadius",0,1e7,true);v("aquiferThickness",0,10000,true);if(Q>0&&(s<=0||r1<=r2))throw new Error("Thiem : différence de charge positive et rayon extérieur supérieur au rayon intérieur requis.");break;
+    }
+    case "pollu":v("concentration",0,1e9);v("threshold",0,1e9,true);v("soilDensity",0,10,true);v("volume",0,1e9,true);break;
+  }
 }

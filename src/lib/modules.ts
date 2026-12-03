@@ -42,7 +42,7 @@ export const MODULES: ModuleDefinition[] = [
       {name:"D",label:"Profondeur d'assise D",type:"number",unit:"m",defaultValue:0.8},{name:"gamma",label:"Poids volumique γ",type:"number",unit:"kN/m³",defaultValue:19},
       {name:"phi",label:"Angle φ'",type:"number",unit:"°",defaultValue:28},{name:"c",label:"Cohésion c'",type:"number",unit:"kPa",defaultValue:0},
       {name:"servicePressure",label:"Pression de service",type:"number",unit:"kPa",defaultValue:150},{name:"FS",label:"Coefficient global de sécurité",type:"number",defaultValue:3},
-      {name:"Em",label:"Module de déformation",type:"number",unit:"MPa",defaultValue:15},{name:"nu",label:"Coefficient de Poisson",type:"number",defaultValue:0.3}
+      {name:"Em",label:"Module élastique E de calcul (distinct de Em Ménard)",type:"number",unit:"MPa",defaultValue:15},{name:"nu",label:"Coefficient de Poisson",type:"number",defaultValue:0.3}
     ],
     caution: "Méthode analytique de pré-dimensionnement. Les vérifications NF P 94-261/262 complètes, facteurs partiels et effets de groupe doivent être validés au cas par cas."
   },
@@ -52,12 +52,12 @@ export const MODULES: ModuleDefinition[] = [
     standards: ["EN 1997-1", "NF P 94-281"],
     fields: [
       {name:"H",label:"Hauteur retenue",type:"number",unit:"m",defaultValue:2},{name:"phi",label:"Angle de frottement du remblai",type:"number",unit:"°",defaultValue:30},
-      {name:"gamma",label:"Poids volumique remblai",type:"number",unit:"kN/m³",defaultValue:19},{name:"surcharge",label:"Surcharge uniforme",type:"number",unit:"kPa",defaultValue:10},
+      {name:"gamma",label:"Poids volumique hors nappe",type:"number",unit:"kN/m³",defaultValue:19},{name:"gammaSat",label:"Poids volumique saturé",type:"number",unit:"kN/m³",defaultValue:20},{name:"surcharge",label:"Surcharge uniforme",type:"number",unit:"kPa",defaultValue:10},
       {name:"waterHeight",label:"Hauteur d'eau",type:"number",unit:"m",defaultValue:0},{name:"baseWidth",label:"Largeur de base",type:"number",unit:"m",defaultValue:1.4},
       {name:"wallWeight",label:"Poids du mur par ml",type:"number",unit:"kN/m",defaultValue:55},{name:"baseFriction",label:"Coefficient de frottement base",type:"number",defaultValue:0.55},
       {name:"baseCohesion",label:"Cohésion mobilisable en base",type:"number",unit:"kPa",defaultValue:0}
     ],
-    caution: "La stabilité générale, les surfaces de rupture profondes, la sismicité et les combinaisons de calcul détaillées ne sont pas remplacées par ce contrôle local."
+    caution: "Poids centré, sol homogène, Rankine et contact sans traction. Sous-pression sous base non calculée. Stabilité globale, drainage, sismicité et combinaisons de calcul à justifier."
   },
   {
     code: "M5", slug: "sensor", title: "SENSOR", short: "Instrumentation",
@@ -73,7 +73,7 @@ export const MODULES: ModuleDefinition[] = [
   {
     code: "M6", slug: "struct", title: "STRUCT", short: "Structure / interaction sol-structure",
     description: "Descente de charges simplifiée et contrôle de pression de service transmis aux fondations.",
-    standards: ["EN 1990", "EN 1991", "EN 1992", "Décret 2025-814"],
+    standards: ["EN 1990", "EN 1991", "EN 1992"],
     fields: [
       {name:"span",label:"Portée",type:"number",unit:"m",defaultValue:5},{name:"tributaryWidth",label:"Largeur tributaire",type:"number",unit:"m",defaultValue:3},
       {name:"deadLoad",label:"Charges permanentes Gk",type:"number",unit:"kN/m²",defaultValue:6},{name:"liveLoad",label:"Charges variables Qk",type:"number",unit:"kN/m²",defaultValue:2.5},
@@ -96,7 +96,7 @@ export const MODULES: ModuleDefinition[] = [
     fields: [
       {name:"Q",label:"Débit Darcy Q",type:"number",unit:"m³/s",defaultValue:0.0002},{name:"length",label:"Longueur d'écoulement L",type:"number",unit:"m",defaultValue:1},
       {name:"area",label:"Section A",type:"number",unit:"m²",defaultValue:0.01},{name:"headLoss",label:"Perte de charge Δh",type:"number",unit:"m",defaultValue:0.5},
-      {name:"pumpQ",label:"Débit de pompage",type:"number",unit:"m³/s",defaultValue:0.002},{name:"drawdown",label:"Rabattement s",type:"number",unit:"m",defaultValue:1.2},
+      {name:"pumpQ",label:"Débit de pompage",type:"number",unit:"m³/s",defaultValue:0.002},{name:"drawdown",label:"Différence de charge entre rayons r et rw",type:"number",unit:"m",defaultValue:1.2},
       {name:"radius",label:"Rayon d'observation r",type:"number",unit:"m",defaultValue:20},{name:"wellRadius",label:"Rayon du puits rw",type:"number",unit:"m",defaultValue:0.1},
       {name:"aquiferThickness",label:"Épaisseur aquifère",type:"number",unit:"m",defaultValue:8}
     ],
@@ -1688,7 +1688,7 @@ export const MODULES: ModuleDefinition[] = [
     "short": "Identification de nature des sols — GTR",
     "description": "Aide à l'identification des familles F/I/S/G/VC pour sols minéraux naturels, à partir de Dmax, granulométrie, IP, VBS et Cu. Indices d'état hydrique fournis séparément.",
     "standards": [
-      "GTR IDRRIM/Cerema — édition mai 2023, fascicule 2",
+      "GTR IDRRIM/Cerema — édition 2024, fascicule 2",
       "NF EN 16907-2"
     ],
     "fields": [
@@ -1760,7 +1760,7 @@ export const MODULES: ModuleDefinition[] = [
         "defaultValue": "NA"
       }
     ],
-    "caution": "AIDE À LA DÉCISION — Tableau synoptique GTR 2023, à confirmer selon édition 2024 et annexes applicables au projet. Les bornes ambiguës et divergences IP/VBS sont signalées ; aucune classe finale automatique si conflit. Pour VC, roche, organique ou matériaux alternatifs, étude spécifique. Pas de classe d'état hydrique, conditions d'emploi, aptitude au traitement, prescriptions de compactage, LA/MDE ou dimensionnement de couche de forme."
+    "caution": "AIDE À LA DÉCISION — Tableaux de nature du GTR 2024, fascicule 2 ; limites et annexes de projet à vérifier. Les bornes ambiguës et divergences IP/VBS sont signalées ; aucune classe finale automatique si conflit. Pour VC, roche, organique ou matériaux alternatifs, étude spécifique. Pas de classe d'état hydrique, conditions d'emploi, aptitude au traitement, prescriptions de compactage, LA/MDE ou dimensionnement de couche de forme."
   },
   {
     "code": "M40",

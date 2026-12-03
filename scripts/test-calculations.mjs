@@ -255,3 +255,12 @@ const m50=calculateModule("geo-report",note50);assert.equal(m50.analysis_count,1
 assert.throws(()=>calculateModule("geo-report",{...note50,analyses:[{...note50.analyses[0],module_code:"M50"}]}),/invalide/);
 for(const slug of ["plastic-triaxial","fem-load-phases","consolidation-time","oedometer-lab","pile-interaction","rso-jacking","pumping-test","slab-strip","pressuremeter-curve","geo-report"])assert.throws(()=>calculateModule(slug,{}),/obligatoire/);
 console.log("M41–M50 : chemins de référence, équilibre, consolidation, couplage et traçabilité OK.");
+
+assert.throws(()=>calculateModule("pressio",{pressio:"1;10;0.5;0.7"}),/supérieure/);
+assert.throws(()=>calculateModule("strat",{horizons:"A;2;19;30;0;NA;1"}),/hors domaine/);
+assert.throws(()=>calculateModule("fonda",{B:1,L:1}),/obligatoire/);
+assert.throws(()=>calculateModule("enviro",{risks:"R;0;3;0"}),/hors domaine/);
+assert.throws(()=>calculateModule("pollu",{substance:"X",concentration:-1,threshold:10,soilDensity:1.8,volume:1}),/hors domaine/);
+const wetWall=calculateModule("stab",{H:2,phi:30,gamma:18,gammaSat:20,surcharge:0,waterHeight:2,baseWidth:2,wallWeight:100,baseFriction:.5,baseCohesion:0});
+near(wetWall.horizontal_actions_kN_per_m.total,26.41,.01);
+console.log("Revue M1–M9 : données manquantes/invalides rejetées, eau en contraintes effectives.");

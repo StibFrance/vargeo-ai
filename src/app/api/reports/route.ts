@@ -16,7 +16,7 @@ export async function POST(req:Request){
     const projects=await sql.query(`SELECT p.* FROM projects p WHERE p.id=$1 AND ${scope.clause} LIMIT 1`,[projectId,...scope.params]);
     const project:any=projects[0];
     if(!project)return NextResponse.json({error:"Affaire introuvable"},{status:404});
-    const analyses=await sql.query("SELECT module_code,title,outputs,standard_refs,status FROM analyses WHERE project_id=$1 ORDER BY created_at",[projectId]);
+    const analyses=await sql.query("SELECT id,module_code,title,inputs,outputs,standard_refs,status,calculation_version FROM analyses WHERE project_id=$1 AND module_code<>'M50' ORDER BY created_at",[projectId]);
     const geodata=await readProjectGeodata(projectId).catch(()=>({boreholes:[]}));
     const unitSynthesis=synthesizeGeodata(geodata);
     const enrichedGeodata={...geodata,synthesis:unitSynthesis};

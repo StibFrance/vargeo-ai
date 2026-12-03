@@ -8,10 +8,12 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test:calculations": "node scripts/test-calculations.mjs",
-    "verify": "npm run typecheck && npm run test:calculations && npm run test:docx && npm run build",
+    "verify": "npm run typecheck && npm run test:calculations && npm run test:qualification && npm run test:docx && npm run build",
     "db:migrate": "node scripts/migrate.mjs",
     "db:seed": "node scripts/seed-admin.mjs",
-    "test:docx": "node scripts/test-docx.mjs"
+    "test:docx": "node scripts/test-docx.mjs",
+    "test:qualification": "node scripts/test-qualification.mjs",
+    "test:integration": "node scripts/test-integration.mjs"
   },
   "dependencies": {
     "mammoth": "1.12.3",

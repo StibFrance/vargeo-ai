@@ -115,3 +115,7 @@ Qualification indépendante et versions normatives de projet requises. Les tests
 - M50 : note HTML imprimable provenant uniquement des analyses autorisées en base, avec version, identifiant, hypothèses, résultats et statuts à l'instantané. 20 analyses maximum ; tableaux longs résumés. Pas de signature ni certification.
 
 Qualification indépendante : ces tests et sources constituent un dossier préparatoire. Une revue experte externe, comparaisons indépendantes et recette métier restent obligatoires ; voir dossier de qualification dédié.
+
+## Revue V2.5.1-pre
+
+Durcissement des entrées M1–M9 ; M3 E de Young choisi indépendamment du Em Ménard ; M4 contraintes effectives, pression d'eau et contact sans traction (soulèvement sous base exclu) ; M39 GTR 2024 comparé aux tableaux de nature p. 12–17 (source officielle Cerema, ISBN PDF 978-2-37180-679-5), frontières conservatrices. Voir `docs/QUALIFICATION_MATRIX.md` pour contre-vérifications distinctes, recette isolée et protocole de qualification externe. Le contrôle automatique ne vaut ni validation réglementaire ni signature indépendante.

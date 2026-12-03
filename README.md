@@ -68,3 +68,9 @@ Les contenus importés dans la base documentaire sont traités comme des donnée
 ## Déploiement
 
 Voir `docs/DEPLOYMENT.md`.
+
+## Recette et qualification
+
+- `npm run test:qualification` : 50 contre-vérifications numériques et tests de déterminisme/entrée vide.
+- `npm run test:integration` : essais HTTP et PostgreSQL local jetable (voir workflow CI, refus des bases non isolées).
+- `docs/QUALIFICATION_MATRIX.md` : matrice, protocole et fiche de qualification externe non signée. Aucun moteur n'est déclaré qualifié indépendamment.
