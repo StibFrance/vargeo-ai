@@ -105,7 +105,7 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
   local.webRequest.onBeforeRequest({urls:["http://*/*","https://*/*"]},(_d,cb)=>cb({cancel:true}));
   session.fromPartition("vargeo-print").webRequest.onBeforeRequest({urls:["http://*/*","https://*/*"]},(_d,cb)=>cb({cancel:true}));
   local.protocol.handle("vargeo",async request=>{
-    const u=new URL(request.url),asset=u.hostname==="desktop"&&request.method==="GET"&&assets[u.pathname];if(!asset)return new Response("Introuvable",{status:404});
+    const u=new URL(request.url),asset=u.hostname==="desktop"&&request.method==="GET"&&Object.hasOwn(assets,u.pathname)&&assets[u.pathname];if(!asset)return new Response("Introuvable",{status:404});
     const body=await fs.readFile(path.join(__dirname,asset[0]));
     return new Response(body,{headers:{"content-type":asset[1],"content-security-policy":"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'","x-content-type-options":"nosniff"}});
   });
