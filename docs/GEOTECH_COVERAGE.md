@@ -60,3 +60,16 @@ Pour chaque moteur : cas manuel chiffré, cas limite, données invalides, compar
 | M23 ECRAN | Poutre 1D sur ressorts élastiques, diagrammes de déplacement et efforts nodaux, vérification équilibre | Phasage, fiche, plastification du sol, tirants/butons multiples, MEF 2D, justification des pressions et raideurs |
 
 Le calcul M23 est une formulation par éléments finis de poutre unidimensionnelle, pas un modèle éléments finis du massif géotechnique. La migration 007 permet les nouveaux codes et l'API enregistre la version 2.1.0-pre.
+
+## Troisième extension (M24–M29)
+
+| Code | Ajout | Écart résiduel |
+|---|---|---|
+| M24 MICROPIEUX PRO | Compression/traction séparées, résistances prescrites, charge critique idéale | Flambement de calcul, courbes t-z/p-y, tassements, RSO/vérinage, méthodes normatives complètes |
+| M25 GROUP PIEUX | Répartition N/moments sous massif rigide | Interaction du sol, rupture de bloc, massif flexible, latéral et non-linéarité |
+| M26 CLOUAGE | Scellement, tête, tendon, projection de l'action | Efforts issus de la stabilité, clouage complet, parement, phasage |
+| M27 PAROIS PRO | Poutre 1D élastique multi-appuis | Fiche libre, pressions auto-cohérentes, tirants unilatéraux, phasage, lois non linéaires |
+| M28 RADIER | Contact rigide sans traction, moments biaxiaux, carte de pression | Radier flexible, interaction continue, tassements multicouches, structure |
+| M29 CPT PRO | Correction qc/qt et indices normalisés | Qtn, SBT complet, corrélations calibrées, import terrain natif, liquéfaction, portance |
+
+M24–M29 : version 2.2.0-pre. Aucun solveur MEF 2D du massif à ce stade. Tous les ajouts restent en pré-dimensionnement ; revue indépendante requise.

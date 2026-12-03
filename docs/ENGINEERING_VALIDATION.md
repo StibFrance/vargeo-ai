@@ -68,3 +68,14 @@ Les cas analytiques automatisés ne sont pas une qualification métier. Entrées
 - M23 : éléments de poutre 1D Hermite, matrices de rigidité et Winkler cohérentes, charges linéaires, encastrement imposé, ressort de tête. Cas de contrôle poutre cantilever sous charge uniforme : déplacement qL^4/(8EI), réaction qL et moment qL²/2. Contrôle numérique d'équilibre et test d'affinement. Ne remplace pas un solveur d'excavation couplé ou MEF 2D.
 
 Les tests automatisés sont des vérifications logicielles, non une validation de calcul d'exécution. Statut 2.1.0-pre et fiche de validation indépendante requise.
+
+## Extension M24 à M29 (2.2.0-pre)
+
+- M24 : résistances de calcul unitaires de fût distinctes en compression et traction, pointe en compression, capacité structurelle fournie, Euler séparé et marqué comme non vérification de flambement de calcul. Cas analytique par géométrie circulaire.
+- M25 : rigidité du massif et ressorts axiaux, système symétrique 3×3, équilibre N/ΣxNi/ΣyNi ; cas quatre pieux carrés avec moments, traction et cas colinéaire invalide.
+- M26 : scellement πDLτd, tête et tendon, projection de l'effort appliqué. Ne calcule pas la stabilité du massif.
+- M27 : formulation M23 enrichie d'appuis de translation bilatéraux, déplacements d'appui imposés et vérification de l'équilibre global ; forces signées. Toujours pied encastré et pressions prescrites, sans phasage.
+- M28 : contact unilatéral discret d'un plan rigide ; Newton et recherche de pas, résidu d'équilibre, contrôle de maillage. Cas centré q=N/A, moment en contact intégral (correction de quadrature), décollement et résultante hors domaine. Aucun calcul de flexion du radier.
+- M29 : correction d'aire du cône et normalisation linéaire Qt, Fr, Bq, Ic. CPT sans u2 explicitement signalé. Référence : P.K. Robertson, CPT Guide, https://www.cpt-robertson.com/PublicationsPDF/CPT-Guide-7th-2024.pdf ; voir également https://www.geoengineer.org/education/site-characterization-in-situ-testing-general/cone-penetration-testing-cpt/cpt-interpretation-sbt. Pas de classification SBT automatique ni Qtn variable. Contrôles de valeurs non physiques et doublons.
+
+La qualification métier, les vérifications normatives et les comparaisons indépendantes restent nécessaires pour chaque moteur. Les résistances fournies et modules de réaction ne doivent pas être inférés automatiquement.

@@ -63,6 +63,12 @@ export function calculateModule(slug: string, raw: Record<string, unknown>) {
     case "slope-search": return calcSlopeSearch(raw);
     case "gabion-wall": return calcGabionWall(raw);
     case "elastic-screen": return calcElasticScreen(raw);
+    case "micropile-pro": return calcMicropilePro(raw);
+    case "pile-group": return calcPileGroup(raw);
+    case "soil-nail": return calcSoilNail(raw);
+    case "supported-screen": return calcElasticScreen(raw,true);
+    case "rigid-raft": return calcRigidRaft(raw);
+    case "cpt-pro": return calcCptPro(raw);
     default: throw new Error("Module inconnu");
   }
 }
@@ -463,10 +469,12 @@ function solveLinear(A:number[][],rhs:number[]) {
   }
   return u;
 }
-function calcElasticScreen(r:AdvancedInput) {
+function calcElasticScreen(r:AdvancedInput,multipleSupports=false) {
   const L=num(r,"length",.1,1000),d=num(r,"excavationDepth",0,L),EI=num(r,"EI",.001,1e12),q0=num(r,"qHead",-1e6,1e6),qL=num(r,"qToe",-1e6,1e6),k=num(r,"k",0,1e9),kh=num(r,"kHead",0,1e9),nel=intInput(r,"elements",8,60);
-  // Align a node exactly on the beginning of the spring zone.
-  const nodes=[...Array.from({length:nel+1},(_,i)=>L*i/nel),d].sort((a,b)=>a-b).filter((x,i,a)=>i===0||x-a[i-1]>1e-9);
+  const supports=multipleSupports?inputRows(r,"supports",4).map(([name,x,k,settlement])=>({name,depth:requiredNumber(x,"Profondeur d'appui",0,L),k:requiredNumber(k,"Raideur d'appui",0,1e10,true),offset:requiredNumber(settlement,"Déplacement imposé (mm)",-100000,100000)/1000})):[];
+  if(supports.length>12||supports.some(s=>s.depth>=L-1e-7*L)||new Set(supports.map(s=>s.name)).size!==supports.length||new Set(supports.map(s=>s.depth)).size!==supports.length)throw new Error("Appuis : 12 maximum, positions et identifiants distincts, aucun appui au pied encastré.");
+  // Align nodes on the spring zone and each discrete support.
+  const nodes=[...Array.from({length:nel+1},(_,i)=>L*i/nel),d,...supports.map(s=>s.depth)].sort((a,b)=>a-b).filter((x,i,a)=>i===0||x-a[i-1]>1e-9);
   const nd=2*nodes.length,K=Array.from({length:nd},()=>Array(nd).fill(0) as number[]),f=Array(nd).fill(0) as number[];
   const pressure=(x:number)=>q0+(qL-q0)*x/L;
   const elems:{ids:number[];beam:number[][];spring:number[][];load:number[];h:number}[]=[];
@@ -481,6 +489,8 @@ function calcElasticScreen(r:AdvancedInput) {
     elems.push({ids,beam,spring,load,h});
   }
   K[0][0]+=kh;
+  const supportNodes=supports.map(s=>({...s,index:2*nodes.findIndex(x=>Math.abs(x-s.depth)<1e-8)}));
+  for(const s of supportNodes){if(s.index<0)throw new Error("Nœud d'appui introuvable.");K[s.index][s.index]+=s.k;f[s.index]+=s.k*s.offset;}
   // Fixed translation and rotation at the toe.
   const free=nd-2,sol=solveLinear(K.slice(0,free).map(row=>row.slice(0,free)),f.slice(0,free)),u=[...sol,0,0];
   const residual=K.map((row,i)=>row.reduce((s,v,j)=>s+v*u[j],0)-f[i]);
@@ -493,16 +503,114 @@ function calcElasticScreen(r:AdvancedInput) {
     // Internal section forces from the element equilibrium end actions.
     const end=el.beam.map((row,i)=>row.reduce((s,v,j)=>s+v*ue[j],0)+spr[i]-el.load[i]);
     maxMoment=Math.max(maxMoment,Math.abs(end[1]),Math.abs(end[3]));maxShear=Math.max(maxShear,Math.abs(end[0]),Math.abs(end[2]));
-    if(e===0)momentDiagram.push({depth_m:nodes[e],moment_kNm:round(-end[1],5),shear_kN:round(-end[0],5)});
+    if(e===0||supportNodes.some(s=>s.index===el.ids[0]))momentDiagram.push({depth_m:nodes[e],moment_kNm:round(-end[1],5),shear_kN:round(-end[0],5)});
     momentDiagram.push({depth_m:nodes[e+1],moment_kNm:round(end[3],5),shear_kN:round(end[2],5)});
   }
   const totalLoad=L*(q0+qL)/2,loadMoment=L*L*(q0+2*qL)/6,headReaction=-kh*u[0],toeReaction=residual[free],toeMoment=residual[free+1];
-  const forceResidual=totalLoad-springForce+headReaction+toeReaction,momentResidual=loadMoment-springMoment+toeReaction*L+toeMoment;
-  const forceScale=Math.max(1,Math.abs(totalLoad),Math.abs(springForce),Math.abs(headReaction),Math.abs(toeReaction));
-  const momentScale=Math.max(1,Math.abs(loadMoment),Math.abs(springMoment),Math.abs(toeReaction*L),Math.abs(toeMoment));
+  const supportReactions=supportNodes.map(s=>({name:s.name,depth_m:s.depth,stiffness_kN_m:s.k,imposed_displacement_mm:s.offset*1000,displacement_mm:u[s.index]*1000,reaction_kN:-s.k*(u[s.index]-s.offset)}));
+  const supportF=supportReactions.reduce((a,s)=>a+s.reaction_kN,0),supportM=supportReactions.reduce((a,s)=>a+s.reaction_kN*s.depth_m,0);
+  const forceResidual=totalLoad-springForce+headReaction+toeReaction+supportF,momentResidual=loadMoment-springMoment+toeReaction*L+toeMoment+supportM;
+  const forceScale=Math.max(1,Math.abs(totalLoad),Math.abs(springForce),Math.abs(headReaction),Math.abs(toeReaction),...supportReactions.map(s=>Math.abs(s.reaction_kN)));
+  const momentScale=Math.max(1,Math.abs(loadMoment),Math.abs(springMoment),Math.abs(toeReaction*L),Math.abs(toeMoment),...supportReactions.map(s=>Math.abs(s.reaction_kN*s.depth_m)));
   if(Math.abs(forceResidual)>1e-5*forceScale||Math.abs(momentResidual)>1e-5*momentScale)throw new Error("Équilibre numérique non satisfait.");
   const displacements=nodes.map((x,i)=>({depth_m:x,displacement_mm:round(u[2*i]*1000,6),rotation_rad:round(u[2*i+1],8),line_load_kN_m:pressure(x)}));
   return advanced("Poutre Euler-Bernoulli, éléments Hermite, fondation Winkler linéaire, pied encastré","Appuis et pressions imposés : ne justifie ni fiche ni résistance au sol. Contrôler rigidité, pressions, conditions limites, convergence de maillage et résistance de section.",{
-    element_count:elems.length,head_displacement_mm:displacements[0].displacement_mm,maximum_nodal_displacement_mm:round(Math.max(...nodes.map((_,i)=>Math.abs(u[2*i])))*1000,6),maximum_nodal_moment_kNm:round(maxMoment,5),maximum_nodal_shear_kN:round(maxShear,5),toe_reaction_kN:round(toeReaction,5),toe_reaction_moment_kNm:round(toeMoment,5),head_spring_reaction_kN:round(headReaction,5),force_equilibrium_residual_kN:round(forceResidual,8),moment_equilibrium_residual_kNm:round(momentResidual,8),excavation_depth_m:d,length_m:L,displacements,moment_diagram:momentDiagram
+    support_reactions:supportReactions.map(s=>({...s,reaction_kN:round(s.reaction_kN,5),displacement_mm:round(s.displacement_mm,6)})),element_count:elems.length,head_displacement_mm:displacements[0].displacement_mm,maximum_nodal_displacement_mm:round(Math.max(...nodes.map((_,i)=>Math.abs(u[2*i])))*1000,6),maximum_nodal_moment_kNm:round(maxMoment,5),maximum_nodal_shear_kN:round(maxShear,5),toe_reaction_kN:round(toeReaction,5),toe_reaction_moment_kNm:round(toeMoment,5),head_spring_reaction_kN:round(headReaction,5),force_equilibrium_residual_kN:round(forceResidual,8),moment_equilibrium_residual_kNm:round(momentResidual,8),excavation_depth_m:d,length_m:L,displacements,moment_diagram:momentDiagram
   });
+}
+
+/* M24–M29 : modèles bornés, paramètres de calcul explicites, sans qualification métier. */
+function calcMicropilePro(r:AdvancedInput) {
+  const D=num(r,"D",.001,10),Dt=num(r,"tipDiameter",.001,10),qb=num(r,"qb",0,1e6),N=num(r,"compression",0,1e9),drag=num(r,"drag",0,1e9),T=num(r,"tension",0,1e9),Rc=num(r,"compressionRd",0,1e9,true),Rt=num(r,"tensionRd",0,1e9,true),EI=num(r,"EI",.0001,1e10),L=num(r,"freeLength",.001,1000),K=num(r,"K",.01,10);
+  const layers=inputRows(r,"layers",4).map(([name,h,c,t])=>{
+    const length=requiredNumber(h,"Longueur",0,1000,true),qsC=requiredNumber(c,"qs compression",0,1e6),qsT=requiredNumber(t,"qs traction",0,1e6);
+    return {name,length_m:length,qs_compression_kPa:qsC,qs_tension_kPa:qsT,compression_shaft_kN:Math.PI*D*length*qsC,tension_shaft_kN:Math.PI*D*length*qsT};
+  });
+  const shaftC=layers.reduce((s,x)=>s+x.compression_shaft_kN,0),shaftT=layers.reduce((s,x)=>s+x.tension_shaft_kN,0),tip=qb*Math.PI*Dt*Dt/4,geoC=shaftC+tip,geoT=shaftT,Pcr=Math.PI**2*EI/(K*L)**2,C=N+drag;
+  return advanced("Résistances de calcul fournies ; charge critique Euler séparée","Euler est une borne idéale de charge critique, non une résistance de flambement de calcul. Vérifier interaction sol-structure, imperfections, corrosion, résistance de section, tassements, groupe, scellement et exécution. Le poids propre favorable en traction est omis.",{
+    bonded_length_m:round(layers.reduce((s,x)=>s+x.length_m,0),5),layers:layers.map(l=>({...l,compression_shaft_kN:round(l.compression_shaft_kN,5),tension_shaft_kN:round(l.tension_shaft_kN,5)})),
+    compression_action_kN:C,tension_action_kN:T,compression_geotechnical_Rd_kN:round(geoC,5),tension_geotechnical_Rd_kN:round(geoT,5),tip_Rd_kN:round(tip,5),compression_structural_Rd_kN:Rc,tension_structural_Rd_kN:Rt,
+    compression_utilization_without_buckling:ratio(C,Math.min(geoC,Rc)),tension_utilization:ratio(T,Math.min(geoT,Rt)),compression_resistance_screen_insufficient:C>Math.min(geoC,Rc),tension_resistance_screen_insufficient:T>Math.min(geoT,Rt),
+    euler_ideal_critical_load_kN:round(Pcr,5),compression_over_euler:ratio(C,Pcr),euler_limit_reached:C>=Pcr,buckling_design_check_completed:false
+  });
+}
+function calcPileGroup(r:AdvancedInput) {
+  const N=num(r,"N",-1e9,1e9),My=num(r,"My",-1e10,1e10),Mx=num(r,"Mx",-1e10,1e10);
+  const piles=inputRows(r,"piles",6).map(([name,x,y,k,c,t])=>({name,x:requiredNumber(x,"x",-1000,1000),y:requiredNumber(y,"y",-1000,1000),k:requiredNumber(k,"Raideur",0,1e12,true),c:requiredNumber(c,"Rd compression",0,1e9),t:requiredNumber(t,"Rd traction",0,1e9)}));
+  if(piles.length<3||piles.length>200||new Set(piles.map(p=>p.name)).size!==piles.length||new Set(piles.map(p=>p.x+";"+p.y)).size!==piles.length)throw new Error("Groupe : 3 à 200 pieux avec identifiants et positions distincts.");
+  // Normalize coordinates for a better-conditioned symmetric 3x3 stiffness.
+  const scale=Math.max(1,...piles.flatMap(p=>[Math.abs(p.x),Math.abs(p.y)])),K=Array.from({length:3},()=>[0,0,0]);
+  const v=piles.map(p=>[1,p.x/scale,p.y/scale]);
+  for(let n=0;n<piles.length;n++)for(let i=0;i<3;i++)for(let j=0;j<3;j++)K[i][j]+=piles[n].k*v[n][i]*v[n][j];
+  const u=solveLinear(K,[N,My/scale,Mx/scale]);
+  const records=piles.map((p,i)=>{
+    const disp=v[i].reduce((s,a,j)=>s+a*u[j],0),force=p.k*disp,R=force>=0?p.c:p.t;
+    return {name:p.name,x_m:p.x,y_m:p.y,displacement_mm:disp*1000,axial_force_kN:force,action:force>=0?"compression":"traction",Rd_kN:R,utilization:ratio(Math.abs(force),R),resistance_screen_insufficient:Math.abs(force)>R+1e-8};
+  });
+  const sum=records.reduce((a,p)=>[a[0]+p.axial_force_kN,a[1]+p.x_m*p.axial_force_kN,a[2]+p.y_m*p.axial_force_kN],[0,0,0]);
+  const targets=[N,My,Mx],res=sum.map((s,i)=>s-targets[i]);
+  if(res.some((x,i)=>Math.abs(x)>1e-6*Math.max(1,Math.abs(targets[i]),records.reduce((s,p)=>s+Math.abs(p.axial_force_kN)*(i===0?1:i===1?Math.abs(p.x_m):Math.abs(p.y_m)),0))))throw new Error("Équilibre du groupe non satisfait.");
+  return advanced("Massif rigide, ressorts axiaux bilatéraux, équilibre N/My/Mx","Redistribution élastique uniquement. Les ressorts en traction supposent une liaison et une résistance justifiées ; aucune plastification, interaction du massif de sol ni rupture de bloc.",{
+    pile_count:piles.length,origin_displacement_mm:round(u[0]*1000,6),slope_x:round(u[1]/scale,9),slope_y:round(u[2]/scale,9),maximum_compression_kN:round(Math.max(0,...records.map(p=>p.axial_force_kN)),5),maximum_tension_kN:round(Math.max(0,...records.map(p=>-p.axial_force_kN)),5),insufficient_pile_count:records.filter(p=>p.resistance_screen_insufficient).length,equilibrium_residual:[...res.map(x=>round(x,8))],piles:records.map(p=>({...p,displacement_mm:round(p.displacement_mm,6),axial_force_kN:round(p.axial_force_kN,5)}))
+  });
+}
+function calcSoilNail(r:AdvancedInput) {
+  const T=num(r,"T",0,1e9),D=num(r,"D",.001,10),L=num(r,"bondLength",0,1000,true),tau=num(r,"bondStress",0,1e6),Rt=num(r,"tendonRd",0,1e9),Rh=num(r,"headRd",0,1e9),angle=num(r,"inclination",0,89),s=num(r,"spacing",.01,100);
+  const Rb=Math.PI*D*L*tau,R=Math.min(Rb,Rt,Rh),horizontal=T*Math.cos(rad(angle)),vertical=T*Math.sin(rad(angle));
+  return advanced("Scellement cylindrique uniforme en traction : πD L τd","Les efforts et longueurs résistantes proviennent d'une analyse de stabilité indépendante. Un contrôle élémentaire de résistance ne justifie pas un ouvrage cloué.",{
+    design_tension_kN:T,bond_Rd_kN:round(Rb,5),tendon_Rd_kN:Rt,head_Rd_kN:Rh,governing_Rd_kN:round(R,5),governing_check:R===Rb?"scellement":R===Rt?"tendon":"tête",utilization:ratio(T,R),resistance_screen_insufficient:T>R,horizontal_action_kN:round(horizontal,5),vertical_action_kN:round(vertical,5),horizontal_action_per_m_kN_m:round(horizontal/s,5),global_stability_checked:false
+  });
+}
+function calcRigidRaft(r:AdvancedInput) {
+  const B=num(r,"B",.1,1000),L=num(r,"L",.1,1000),N=num(r,"N",0,1e10,true),My=num(r,"My",-1e12,1e12),Mx=num(r,"Mx",-1e12,1e12),ks=num(r,"ks",.01,1e10),limit=num(r,"qLimit",0,1e9,true),nx=intInput(r,"nx",8,50),ny=intInput(r,"ny",8,50);
+  // Normalized coordinates, generalized loads N, My/B, Mx/L.
+  const dx=B/nx,dy=L/ny,A=dx*dy,k=ks*A,target=[N,My/B,Mx/L],cells=Array.from({length:nx*ny},(_,i)=>{const ix=i%nx,iy=Math.floor(i/nx);return {ix,iy,x:(ix+.5)*dx-B/2,y:(iy+.5)*dy-L/2,v:[1,(ix+.5)/nx-.5,(iy+.5)/ny-.5]};});
+  if(Math.abs(My/N)>=B/2-dx/2||Math.abs(Mx/N)>=L/2-dy/2)throw new Error("Résultante hors du domaine des centres de cellules : équilibre discret impossible ou indéterminé. Affiner le maillage si pertinent.");
+  const dot=(a:number[],b:number[])=>a.reduce((s,x,i)=>s+x*b[i],0);
+  const stiffness=(active:typeof cells)=>{
+    const K=Array.from({length:3},()=>[0,0,0]);
+    for(const c of active)for(let i=0;i<3;i++)for(let j=0;j<3;j++)K[i][j]+=k*c.v[i]*c.v[j];
+    return K;
+  };
+  const evaluate=(u:number[])=>{
+    let energy=-dot(target,u),reaction=[0,0,0];
+    const active:typeof cells=[];
+    for(const c of cells){const z=dot(c.v,u);if(z<=0)continue;const F=k*z;energy+=.5*F*z;active.push(c);for(let i=0;i<3;i++)reaction[i]+=F*c.v[i];}
+    return {energy,residual:reaction.map((x,i)=>x-target[i]),active};
+  };
+  let u=solveLinear(stiffness(cells),target),state=evaluate(u),converged=false,iterations=0;
+  const scale=Math.max(1,N,Math.abs(target[1]),Math.abs(target[2]));
+  for(let i=0;i<80;i++){
+    iterations=i+1;if(Math.max(...state.residual.map(Math.abs))<=1e-9*scale){converged=true;break;}
+    if(state.active.length<3)throw new Error("Contact discret insuffisant : revoir géométrie ou maillage.");
+    const delta=solveLinear(stiffness(state.active),state.residual.map(x=>-x)),slope=dot(state.residual,delta);
+    let alpha=1,accepted=false;
+    for(let j=0;j<35;j++){
+      const trial=u.map((x,k)=>x+alpha*delta[k]),next=evaluate(trial);
+      if(next.energy<=state.energy+1e-4*alpha*slope+1e-12*Math.max(1,Math.abs(state.energy))){u=trial;state=next;accepted=true;break;}
+      alpha/=2;
+    }
+    if(!accepted)throw new Error("Contact sans traction : recherche de pas non convergente.");
+  }
+  if(!converged)throw new Error("Contact sans traction : équilibre non convergent.");
+  const rows=cells.map(c=>{const z=dot(c.v,u),q=ks*Math.max(0,z);return {ix:c.ix,iy:c.iy,x_m:c.x,y_m:c.y,displacement_mm:round(z*1000,6),pressure_kPa:round(q,6),in_contact:z>0};});
+  const maxQ=Math.max(...rows.map(p=>p.pressure_kPa)),corner=[[-.5,-.5],[-.5,.5],[.5,-.5],[.5,.5]].map(([x,y])=>{const z=dot([1,x,y],u);return {x_m:x*B,y_m:y*L,displacement_mm:round(z*1000,6),pressure_kPa:round(ks*Math.max(0,z),6)};});
+  const maxCorner=Math.max(...corner.map(c=>c.pressure_kPa));
+  return advanced("Radier infiniment rigide, ressorts Winkler unilatéraux, Newton avec recherche de pas","Pressions nodales/cellulaires issues du modèle discret et extrapolation aux coins du plan rigide. Contrôler sensibilité au maillage et ks. Pas de flexion du radier, poinçonnement, tassement par couches ni justification normative.",{
+    width_m:B,length_m:L,nx,ny,iterations,contact_fraction_cells:round(state.active.length/cells.length,6),origin_displacement_mm:round(u[0]*1000,6),slope_x:round(u[1]/B,9),slope_y:round(u[2]/L,9),maximum_cell_pressure_kPa:round(maxQ,6),maximum_corner_pressure_kPa:round(maxCorner,6),pressure_comparison_kPa:limit,corner_pressure_ratio:ratio(maxCorner,limit),equilibrium_residual_kN_kNm:[round(state.residual[0],8),round(state.residual[1]*B,8),round(state.residual[2]*L,8)],cells:rows,corners:corner
+  });
+}
+function calcCptPro(r:AdvancedInput) {
+  const a=num(r,"areaRatio",0,1,true),measurements=inputRows(r,"measurements",6);
+  let prev=-1;
+  const records=measurements.map(([depth,qc,fs,u2,sv,u0])=>{
+    const z=requiredNumber(depth,"Profondeur",0,10000),q=requiredNumber(qc,"qc (MPa)",0,1000,true)*1000,f=requiredNumber(fs,"fs (kPa)",0,1e6),p=u2.toUpperCase()==="NA"?null:requiredNumber(u2,"u2 (kPa)",-1e6,1e6),sigma=requiredNumber(sv,"σv totale (kPa)",0,1e7),p0=requiredNumber(u0,"u0 (kPa)",-1e6,1e7);
+    if(z<=prev)throw new Error("Profondeurs strictement croissantes, sans doublons.");prev=z;
+    const qt=q+(p===null?0:p*(1-a)),net=qt-sigma,effective=sigma-p0;
+    const Qt=net>0&&effective>0?net/effective:null,Fr=net>0?100*f/net:null,Bq=p!==null&&net>0?(p-p0)/net:null;
+    const Ic=Qt!==null&&Fr!==null&&Fr>0?Math.hypot(3.47-Math.log10(Qt),Math.log10(Fr)+1.22):null;
+    const flags:string[]=[];if(p===null)flags.push("CPT sans u2 : qt approximé par qc");if(effective<=0)flags.push("Contrainte effective non positive : Qt et Ic indisponibles");if(net<=0)flags.push("Résistance nette non positive : normalisation indisponible");if(f===0)flags.push("fs nul : Ic indisponible");if(qt<=0)flags.push("qt non physique : vérifier mesures");
+    return {depth_m:z,qc_MPa:round(q/1000,6),qt_MPa:round(qt/1000,6),fs_kPa:f,u2_kPa:p,sigma_v_kPa:sigma,u0_kPa:p0,effective_vertical_kPa:round(effective,6),net_tip_kPa:round(net,6),Qt:Qt===null?null:round(Qt,6),Fr_pct:Fr===null?null:round(Fr,6),Bq:Bq===null?null:round(Bq,6),Ic_linear_normalization:Ic===null?null:round(Ic,6),flags};
+  });
+  return advanced("Correction qt = qc + (1-a)u2 ; paramètres normalisés Qt, Fr, Bq ; Ic à n=1","Référence : approche Qt–Fr décrite dans le guide CPT Robertson. Ic linéaire n'est pas Ic à Qtn variable, et ne distingue pas toutes les zones SBT. Vérifier mesures, étalonnage, saturation et contraintes ; pas de déduction lithologique ou de paramètres de dimensionnement automatiques.",{area_ratio:a,measurement_count:records.length,cptu_count:records.filter(p=>p.u2_kPa!==null).length,flagged_count:records.filter(p=>p.flags.length).length,normalized_index_count:records.filter(p=>p.Ic_linear_normalization!==null).length,records});
 }

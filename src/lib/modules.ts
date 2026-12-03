@@ -787,6 +787,391 @@ export const MODULES: ModuleDefinition[] = [
       }
     ],
     "caution": "PRÉ-DIMENSIONNEMENT — Moteur élastique 1D à encastrement imposé en pied : l'ingénieur prescrit les pressions nettes et raideurs compatibles. Pas de calcul de fiche, butée limite, non-linéarité, décollement du sol, phasage, tirants multiples ni résistance structurelle. Ne constitue pas un solveur MEF géotechnique 2D."
+  },
+  {
+    "code": "M24",
+    "slug": "micropile-pro",
+    "title": "MICROPIEUX PRO",
+    "short": "Micropieu isolé — compression et traction",
+    "description": "Résistances axiales de fût et de pointe, enveloppes de compression et de traction, comparaison aux résistances structurelles fournies et charge critique élastique d'Euler.",
+    "standards": [
+      "NF P 94-262",
+      "NF EN 14199",
+      "EN 1993-1-1"
+    ],
+    "fields": [
+      {
+        "name": "D",
+        "label": "Diamètre de scellement retenu",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 0.18
+      },
+      {
+        "name": "tipDiameter",
+        "label": "Diamètre de pointe retenu",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 0.18
+      },
+      {
+        "name": "qb",
+        "label": "Résistance unitaire de pointe de calcul",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 0
+      },
+      {
+        "name": "layers",
+        "label": "Couche; longueur mobilisable (m); qs compression de calcul (kPa); qs traction de calcul (kPa)",
+        "type": "textarea",
+        "defaultValue": "Marne;6;100;80\nCalcaire;4;180;150"
+      },
+      {
+        "name": "compression",
+        "label": "Action de compression de calcul hors frottement négatif",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 180
+      },
+      {
+        "name": "drag",
+        "label": "Frottement négatif de calcul (hors fût résistant)",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 0
+      },
+      {
+        "name": "tension",
+        "label": "Action de traction de calcul",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 80
+      },
+      {
+        "name": "compressionRd",
+        "label": "Résistance structurelle de calcul en compression, hors flambement",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 350
+      },
+      {
+        "name": "tensionRd",
+        "label": "Résistance structurelle de calcul en traction",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 250
+      },
+      {
+        "name": "EI",
+        "label": "Rigidité effective en flexion de la section",
+        "type": "number",
+        "unit": "kN·m²",
+        "defaultValue": 300
+      },
+      {
+        "name": "freeLength",
+        "label": "Longueur non contreventée ou équivalente justifiée",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 1.5
+      },
+      {
+        "name": "K",
+        "label": "Coefficient de longueur de flambement",
+        "type": "number",
+        "defaultValue": 1
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Résistances de calcul à justifier par l'ingénieur, distinctes pour traction et compression. Euler est une charge critique idéale, pas une résistance de flambement de calcul. Pas de calcul de groupe, effet P-Δ, imperfection, corrosion, essais de conformité, vérinage, tassements ni dimensionnement automatique NF P 94-262."
+  },
+  {
+    "code": "M25",
+    "slug": "pile-group",
+    "title": "GROUP PIEUX",
+    "short": "Groupe de pieux sous massif rigide",
+    "description": "Répartition élastique de l'effort normal et des moments biaxiaux sur un groupe de ressorts axiaux de rigidités et résistances individuelles prescrites.",
+    "standards": [
+      "EN 1997-1",
+      "NF P 94-262"
+    ],
+    "fields": [
+      {
+        "name": "piles",
+        "label": "Identifiant; x (m); y (m); raideur axiale (kN/m); Rd compression (kN); Rd traction (kN)",
+        "type": "textarea",
+        "defaultValue": "P1;-1;-1;30000;250;100\nP2;1;-1;30000;250;100\nP3;1;1;30000;250;100\nP4;-1;1;30000;250;100"
+      },
+      {
+        "name": "N",
+        "label": "Effort normal (positif vers le bas)",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 600
+      },
+      {
+        "name": "My",
+        "label": "Moment conjugué à la répartition suivant x",
+        "type": "number",
+        "unit": "kN·m",
+        "defaultValue": 60
+      },
+      {
+        "name": "Mx",
+        "label": "Moment conjugué à la répartition suivant y",
+        "type": "number",
+        "unit": "kN·m",
+        "defaultValue": 40
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Massif parfaitement rigide, pieux verticaux et ressorts axiaux indépendants bilatéraux. Les moments sont définis par My = Σ(x·Ni), Mx = Σ(y·Ni). Pas d'interaction de groupe dans le sol, bloc de rupture, flexion du massif, effet latéral, ni redistribution après plastification ou arrachement."
+  },
+  {
+    "code": "M26",
+    "slug": "soil-nail",
+    "title": "CLOUAGE",
+    "short": "Clou / tirant — résistance axiale élémentaire",
+    "description": "Contrôle du tendon, de la tête et du scellement derrière une surface de rupture imposée, à partir de valeurs de calcul fournies.",
+    "standards": [
+      "NF EN 14490",
+      "NF EN 1537",
+      "NF P 94-270"
+    ],
+    "fields": [
+      {
+        "name": "T",
+        "label": "Effort axial de calcul",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 60
+      },
+      {
+        "name": "D",
+        "label": "Diamètre de scellement",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 0.12
+      },
+      {
+        "name": "bondLength",
+        "label": "Longueur de scellement résistante au-delà de la surface",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 4
+      },
+      {
+        "name": "bondStress",
+        "label": "Adhérence sol-scellement de calcul",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 70
+      },
+      {
+        "name": "tendonRd",
+        "label": "Résistance axiale de calcul du tendon",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 150
+      },
+      {
+        "name": "headRd",
+        "label": "Résistance de calcul de la tête / connexion",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 120
+      },
+      {
+        "name": "inclination",
+        "label": "Inclinaison sous l'horizontale",
+        "type": "number",
+        "unit": "°",
+        "defaultValue": 15
+      },
+      {
+        "name": "spacing",
+        "label": "Espacement horizontal des éléments",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 1.5
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Contrôle élémentaire en traction, sans détermination de la surface critique, des efforts mobilisés, de la longueur libre, ni de la résistance du parement. Pas de vérification de stabilité globale, clouage passif, phasage, corrosion, fluage ou essais. L'effort horizontal affiché est une projection de l'action prescrite."
+  },
+  {
+    "code": "M27",
+    "slug": "supported-screen",
+    "title": "PAROIS PRO",
+    "short": "Écran élastique avec plusieurs appuis",
+    "description": "Poutre 1D Winkler à pied encastré avec appuis de translation bilatéraux aux profondeurs choisies et pressions latérales nettes prescrites.",
+    "standards": [
+      "EN 1997-1",
+      "NF P 94-282"
+    ],
+    "fields": [
+      {
+        "name": "length",
+        "label": "Longueur totale de l'écran",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 8
+      },
+      {
+        "name": "excavationDepth",
+        "label": "Profondeur du début des ressorts de sol",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 4
+      },
+      {
+        "name": "EI",
+        "label": "Rigidité en flexion EI pour la bande",
+        "type": "number",
+        "unit": "kN·m²",
+        "defaultValue": 100000
+      },
+      {
+        "name": "qHead",
+        "label": "Charge latérale nette en tête",
+        "type": "number",
+        "unit": "kN/m",
+        "defaultValue": 0
+      },
+      {
+        "name": "qToe",
+        "label": "Charge latérale nette en pied",
+        "type": "number",
+        "unit": "kN/m",
+        "defaultValue": 50
+      },
+      {
+        "name": "k",
+        "label": "Raideur Winkler par longueur et déplacement",
+        "type": "number",
+        "unit": "kN/m²",
+        "defaultValue": 10000
+      },
+      {
+        "name": "kHead",
+        "label": "Raideur additionnelle en tête",
+        "type": "number",
+        "unit": "kN/m",
+        "defaultValue": 0
+      },
+      {
+        "name": "elements",
+        "label": "Nombre d'éléments (8–60)",
+        "type": "number",
+        "defaultValue": 32
+      },
+      {
+        "name": "supports",
+        "label": "Appuis : identifiant; profondeur (m); raideur horizontale (kN/m); déplacement imposé (mm)",
+        "type": "textarea",
+        "defaultValue": "A1;1;20000;0\nA2;3;15000;0"
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Appuis linéaires bilatéraux équivalents, par bande modélisée. Les réactions ne sont pas automatiquement des efforts de tirant ; contrôler sens, espacement, inclinaison, mobilisation, précontrainte et résistance. Pas de phasage, fiche libre, décollement, butée limite, non-linéarité du massif ou MEF 2D."
+  },
+  {
+    "code": "M28",
+    "slug": "rigid-raft",
+    "title": "RADIER",
+    "short": "Radier rigide — contact Winkler sans traction",
+    "description": "Équilibre vertical et biaxial d'un radier rectangulaire infiniment rigide sur ressorts de sol en compression uniquement, avec carte de pression de contact.",
+    "standards": [
+      "NF P 94-261",
+      "EN 1997-1"
+    ],
+    "fields": [
+      {
+        "name": "B",
+        "label": "Dimension suivant x",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 6
+      },
+      {
+        "name": "L",
+        "label": "Dimension suivant y",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 8
+      },
+      {
+        "name": "N",
+        "label": "Compression totale de service",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 4000
+      },
+      {
+        "name": "My",
+        "label": "Moment conjugué suivant x (Σ x·R)",
+        "type": "number",
+        "unit": "kN·m",
+        "defaultValue": 1200
+      },
+      {
+        "name": "Mx",
+        "label": "Moment conjugué suivant y (Σ y·R)",
+        "type": "number",
+        "unit": "kN·m",
+        "defaultValue": 800
+      },
+      {
+        "name": "ks",
+        "label": "Module de réaction du sol prescrit",
+        "type": "number",
+        "unit": "kN/m³",
+        "defaultValue": 15000
+      },
+      {
+        "name": "qLimit",
+        "label": "Pression de comparaison de service prescrite",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 180
+      },
+      {
+        "name": "nx",
+        "label": "Cellules suivant x (8–50)",
+        "type": "number",
+        "defaultValue": 24
+      },
+      {
+        "name": "ny",
+        "label": "Cellules suivant y (8–50)",
+        "type": "number",
+        "defaultValue": 24
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Radier infiniment rigide, ks uniforme calibré, ressorts locaux sans traction ni plasticité. Le module de réaction dépend de l'ouvrage. Pas de flexion, poinçonnement, interaction entre ressorts, tassement par couches, vérification ELU/ELS normative ou ferraillage. Affiner la grille et comparer au modèle réel."
+  },
+  {
+    "code": "M29",
+    "slug": "cpt-pro",
+    "title": "CPT PRO",
+    "short": "Interprétation CPT / CPTu — paramètres normalisés",
+    "description": "Correction de pointe CPTu par coefficient d'aire, résistance nette, frottements, Qt, Fr, Bq et indice Ic à normalisation linéaire.",
+    "standards": [
+      "NF EN ISO 22476-1",
+      "EN 1997-2"
+    ],
+    "fields": [
+      {
+        "name": "areaRatio",
+        "label": "Rapport d'aires du cône étalonné a (CPTu)",
+        "type": "number",
+        "defaultValue": 0.8
+      },
+      {
+        "name": "measurements",
+        "label": "Profondeur (m); qc (MPa); fs (kPa); u2 (kPa ou NA pour CPT); σv totale (kPa); u0 (kPa)",
+        "type": "textarea",
+        "defaultValue": "1;2.5;45;80;19;0\n2;4;65;120;38;10\n3;6;70;100;57;20"
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — CPT sans u2 : qc utilisé comme approximation non corrigée de qt, Bq indisponible. Ic calculé avec Qt (n=1), non avec Qtn à exposant variable. Pas de classement lithologique automatique, corrélation automatique c'/φ'/Em, liquéfaction, diagnostic RGA ou portance normative. Contrôler saturation, zéro, étalonnage et contraintes fournies."
   }
 ] as ModuleDefinition[]
 ];
