@@ -100,3 +100,18 @@ La réussite des cas analytiques automatisés ne vaut pas qualification d'un mot
 - M40 : coût global = coût initial + somme des coûts annuels actualisés, notes déclarées 0–100, score pondéré, dominance sur trois axes uniquement pour variantes EXAMINABLE complètes et coûts/délais positifs. Cas taux nul, taux positif, dominance et note manquante. Aucun classement de sécurité ou choix automatique.
 
 Qualification indépendante et versions normatives de projet requises. Les tests de non-régression ne suffisent pas à établir une conformité ou une aptitude à l'exécution.
+
+## Extension M41 à M50 (2.5.0-pre)
+
+- M41 : Mohr-Coulomb sur chemin triaxial à confinement effectif constant, qf=2(c cosφ+σ3 sinφ)/(1−sinφ), q=min(Eεa,qf). Modèle scalaire monotone, pas de MEF plastique. Cas φ=30°, c=0, σ3=100 kPa, qf=200 kPa. Voir https://repository.tudelft.nl/file/File_4c994a71-524a-4d64-b96a-dbeae675b0fe.
+- M42 : superposition linéaire M30, charge/décharge, contrôle des pressions cumulées non négatives ; aucun phasage d'excavation ou changement de rigidité.
+- M43 : Terzaghi 1D, U=1−Σ[8/(π²(2m+1)²)] exp[−(2m+1)²π²Tv/4], approximation courte durée ; Tv=cv t/Hdr². Cas t90≈0,848 Hdr²/cv, contrôle monotonicité.
+- M44 : indices sécants e-logσ, t50 interpolé, cv≈0,197Hdr²/t50. Fenêtres expertes prescrites.
+- M45 : C symétrique définie positive, Ni=C⁻¹V·u, équilibre N/My/Mx, cas C diagonale=M25 et couplage symétrique. Pas de continuum 3D.
+- M46 : deux ressorts et déplacement imposé, F=δ/(1/k1+1/k2), réaction existante N−F, soulèvement F/k1 ; rejet de décollement. Aucun mode opératoire.
+- M47 : Cooper-Jacob sur fenêtre tardive choisie, T=ln(10)Q/(4π pente), S=2,25Tt0/r² ; contrôle u. Référence USDA NRCS NEH 650 Subpart L (2025), https://directives.nrcs.usda.gov/sites/default/files2/1757086562/Subpart%20L%20-%20Spring%20and%20Well%20Design.pdf. Pas de modèle d'aquifère réel validé.
+- M48 : bande de poutre libre sur Winkler, matrices Hermite et ressorts cohérents, équilibre forces/moments. Cas q uniforme, déplacement q/ks. Pressions en traction signalées, pas de ferraillage.
+- M49 : Em sécant avec volume total corrigé moyen et coefficient 2,66 ; interpolation pl au volume double si atteint ; aucune extrapolation. Références ISO 22476-4:2021 (aperçu) et https://www.issmge.org/uploads/publications/105/136/ISP2025-9.pdf. Fenêtres, corrections et volume initial à justifier indépendamment.
+- M50 : note HTML imprimable provenant uniquement des analyses autorisées en base, avec version, identifiant, hypothèses, résultats et statuts à l'instantané. 20 analyses maximum ; tableaux longs résumés. Pas de signature ni certification.
+
+Qualification indépendante : ces tests et sources constituent un dossier préparatoire. Une revue experte externe, comparaisons indépendantes et recette métier restent obligatoires ; voir dossier de qualification dédié.

@@ -98,3 +98,20 @@ M30–M34 : version 2.3.0-pre. Les modules M30 et M31 introduisent une formulati
 | M40 VARIANTE PRO | Coût global et comparaison Pareto à notes déclarées | Dimensionnement intégré, données de coûts réels, décision technique indépendante |
 
 M35–M40 : version 2.4.0-pre, en pré-dimensionnement ou aide à la décision. Pas de déclaration d'équivalence à GEO5. La plasticité, le phasage et la consolidation couplée sont encore absents.
+
+## Sixième extension (M41–M50)
+
+| Code | Ajout | Écart résiduel |
+|---|---|---|
+| M41 PLASTIC LAB | Chemin triaxial monotone avec plateau MC | Loi tensorielle, dilatance et intégration MEF non linéaire |
+| M42 FEM PHASE | Superposition de chargements élastiques | Excavation et activation d'éléments, changement de rigidité, plasticité |
+| M43 CONSOLIDATION | Terzaghi 1D, évolution temporelle | Couplage hydromécanique, non-linéarité, fluage |
+| M44 LAB PRO | Cc/Cr, module et t50/cv | Validation complète d'essai, préconsolidation, autres essais |
+| M45 PIEUX INTERACTION | Souplesse verticale couplée prescrite | Calcul continuum 3D et interaction latérale |
+| M46 RSO VERINAGE | Simulation conceptuelle de transfert axial | Structure réelle, modes opératoires et mesures de chantier |
+| M47 HYDRO PRO | Cooper-Jacob et contrôle u | Theis non linéaire, multi-puits, nappe libre et limites |
+| M48 DALLE PRO | Bande flexible sur Winkler | Plaque 2D, joints, contact unilatéral, ferraillage |
+| M49 PRESSIO EXPERT | Courbe corrigée, Em et pl interpolée | Corrections, pf, extrapolation et qualification complète ISO |
+| M50 GEO REPORT | Instantané de calculs et note imprimable | Notes normatives signées, qualification et export graphique complet Word |
+
+50 modules présents, 2.5.0-pre. Pas de revendication d'équivalence à GEO5/PLAXIS ; les écarts résiduels restent ouverts.

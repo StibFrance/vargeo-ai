@@ -80,6 +80,16 @@ export function calculateModule(slug: string, raw: Record<string, unknown>) {
     case "earthworks-grid": return calcEarthworksGrid(raw);
     case "gtr-pro": return calcGtrPro(raw);
     case "variant-pro": return calcVariantPro(raw);
+    case "plastic-triaxial": return calcPlasticTriaxial(raw);
+    case "fem-load-phases": return calcFemLoadPhases(raw);
+    case "consolidation-time": return calcConsolidationTime(raw);
+    case "oedometer-lab": return calcOedometerLab(raw);
+    case "pile-interaction": return calcPileInteraction(raw);
+    case "rso-jacking": return calcRsoJacking(raw);
+    case "pumping-test": return calcPumpingTest(raw);
+    case "slab-strip": return calcSlabStrip(raw);
+    case "pressuremeter-curve": return calcPressuremeterCurve(raw);
+    case "geo-report": return calcGeoReport(raw);
     default: throw new Error("Module inconnu");
   }
 }
@@ -1000,4 +1010,175 @@ function calcVariantPro(r:AdvancedInput){
   const eligible=rows.filter(v=>v.eligible_for_comparison);
   const dominates=(a:typeof rows[number],b:typeof rows[number])=>a.discounted_cost_eur_ht<=b.discounted_cost_eur_ht&&a.duration_days<=b.duration_days&&a.technical_score!>=b.technical_score!&&(a.discounted_cost_eur_ht<b.discounted_cost_eur_ht||a.duration_days<b.duration_days||a.technical_score!>b.technical_score!);
   return {method:"Coût global actualisé, score pondéré déclaré, dominance de Pareto coût/délai/score",calculation_scope:"Aide descriptive à la décision ; pas de recommandation",engineering_note:"Notes, poids, coûts, délais et statut EXAMINABLE sont déclaratifs. Coûts annuels constants réels, pas de valeur résiduelle. Un statut ou une note ne démontre ni sécurité ni faisabilité. La sensibilité modifie un poids de +20 % à la fois, sans recalcul technique.",horizon_years:years,discount_rate_pct:rate*100,annuity_factor:round(annuity,8),eligible_count:eligible.length,criteria,variants:rows.map(v=>({...v,dominated_by:v.eligible_for_comparison?eligible.filter(a=>a.id!==v.id&&dominates(a,v)).map(a=>a.id):null})),automatic_recommendation_generated:false,expert_review_required:true};
+}
+
+/* M41–M50 : modèles vérifiables, sans qualification métier automatique. */
+function scalarSeries(r:AdvancedInput,key:string,min:number,max:number,cap=100):number[]{
+  const rows=inputRows(r,key,1).map(([v])=>requiredNumber(v,key,min,max));
+  if(rows.length<2||rows.length>cap||rows.some((v,i)=>i>0&&v<=rows[i-1]))throw new Error(key+" : série strictement croissante, 2 à "+cap+" valeurs.");
+  return rows;
+}
+function calcPlasticTriaxial(r:AdvancedInput){
+  const E=num(r,"E",.001,1e6)*1000,phi=rad(num(r,"phi",0,55)),c=num(r,"c",0,1e6),sigma3=num(r,"sigma3",0,1e6,true),strains=scalarSeries(r,"strains",0,20);
+  if(strains[0]!==0)throw new Error("La série doit débuter à 0 %.");
+  const qf=2*(c*Math.cos(phi)+sigma3*Math.sin(phi))/(1-Math.sin(phi)),yieldStrain=qf/E;
+  const path=strains.map(ep=>{const e=ep/100,q=Math.min(E*e,qf);return {strain_pct:ep,deviator_kPa:round(q,8),sigma1_kPa:round(sigma3+q,8),sigma3_kPa:sigma3,mean_effective_kPa:round(sigma3+q/3,8),plastic_axial_strain_pct:round(Math.max(0,e-q/E)*100,8)};});
+  return advanced("Chemin triaxial monotone, élasticité axiale et plateau Mohr-Coulomb","Point matériel réduit ; ni intégration tensorielle ni calcul MEF élastoplastique, aucun déchargement ou écoulement plastique volumique.",{failure_deviator_kPa:round(qf,8),yield_axial_strain_pct:round(yieldStrain*100,8),yield_reached:strains[strains.length-1]/100>=yieldStrain,path,full_elastoplastic_fem_completed:false});
+}
+function calcFemLoadPhases(r:AdvancedInput){
+  const width=num(r,"width",.1,1000),nx=intInput(r,"nx",4,20),ls=meshLayers(r,"elastic");
+  if(ls.reduce((s,l)=>s+l.nz,0)>20)throw new Error("Phasage limité à 20 divisions verticales.");
+  const phases=inputRows(r,"phases",4).map(([name,a,b,dq])=>({name,a:requiredNumber(a,"Début x",0,width),b:requiredNumber(b,"Fin x",0,width),dq:requiredNumber(dq,"Variation",-1e6,1e6)}));
+  if(phases.length>6||phases.some(p=>p.b<=p.a)||new Set(phases.map(p=>p.name)).size!==phases.length)throw new Error("1 à 6 phases distinctes, intervalles valides.");
+  const breaks=[...new Set([0,width,...phases.flatMap(p=>[p.a,p.b])])].sort((a,b)=>a-b);
+  const cumulative=Array(breaks.length-1).fill(0) as number[];
+  let sumX:number[]=[],sumZ:number[]=[],sumS:number[]=[],sumR=0,sumLoad=0;
+  const results=phases.map(p=>{
+    for(let i=0;i<cumulative.length;i++){const x=(breaks[i]+breaks[i+1])/2;if(x>=p.a&&x<=p.b)cumulative[i]+=p.dq;}
+    if(cumulative.some(q=>q< -1e-8))throw new Error("Pression cumulée négative : phase "+p.name+" invalide.");
+    const a=calcFemPlaneStrain({...r,loadStart:p.a,loadEnd:p.b,pressure:Math.abs(p.dq)}),sign=Math.sign(p.dq);
+    if(!sumX.length){sumX=Array(a.nodes.length).fill(0);sumZ=Array(a.nodes.length).fill(0);sumS=Array(a.triangles.length).fill(0);}
+    a.nodes.forEach((v,i)=>{sumX[i]+=sign*v.ux_mm;sumZ[i]+=sign*v.uz_down_mm;});
+    a.triangles.forEach((v,i)=>{sumS[i]+=sign*v.delta_sigma_z_compression_kPa;});
+    sumLoad+=sign*a.applied_vertical_load_kN_m;sumR+=sign*a.bottom_vertical_reaction_kN_m;
+    const top=a.top_profile.map(v=>({x_m:v.x_m,uz_down_mm:round(sumZ[v.id],7)}));
+    return {name:p.name,delta_pressure_kPa:p.dq,load_start_m:p.a,load_end_m:p.b,cumulative_load_kN_m:round(sumLoad,7),cumulative_reaction_kN_m:round(sumR,7),equilibrium_residual_kN_m:round(sumLoad+sumR,8),maximum_surface_settlement_mm:round(Math.max(...top.map(v=>v.uz_down_mm)),7),maximum_nodal_displacement_mm:round(Math.max(...sumZ.map((z,i)=>Math.hypot(z,sumX[i]))),7),maximum_vertical_increment_kPa:round(Math.max(...sumS),6),top_profile:top};
+  });
+  return {...advanced("Superposition linéaire de réponses M30 sur maillage invariant","Chargements et déchargements de surface seulement ; aucune excavation, activation d'élément, loi non linéaire ni évolution temporelle.",{phase_count:results.length,phases:results,maximum_surface_settlement_over_phases_mm:Math.max(...results.map(v=>v.maximum_surface_settlement_mm)),final_surface_settlement_mm:results[results.length-1].maximum_surface_settlement_mm,excavation_phasing_completed:false}),calculation_scope:"Phasage élastique de chargement 2D ; revue indépendante requise"};
+}
+function consolidationDegree(T:number){
+  if(T<=0)return 0;
+  if(T<.02)return Math.min(1,2*Math.sqrt(T/Math.PI));
+  let remain=0;
+  for(let m=0;m<200;m++){const a=2*m+1,term=8/(Math.PI*Math.PI*a*a)*Math.exp(-a*a*Math.PI*Math.PI*T/4);remain+=term;if(term<1e-16)break;}
+  return Math.max(0,Math.min(1,1-remain));
+}
+function calcConsolidationTime(r:AdvancedInput){
+  const layers=inputRows(r,"layers",6).map(([name,h,m,ds,cv,hdr])=>{
+    const H=requiredNumber(h,"H",.001,1000),M=requiredNumber(m,"Mœd",.001,1e6),stress=requiredNumber(ds,"Δσ'",0,1e6),Cv=requiredNumber(cv,"cv",1e-14,1),Hd=requiredNumber(hdr,"Hdr",.001,H);
+    if(Hd<H/2)throw new Error("Hdr inférieur à H/2 : subdiviser la couche si drainage interne.");
+    return {name,H,M,stress,Cv,Hd,final_mm:stress*H/M};
+  });
+  if(layers.length>30)throw new Error("30 couches maximum.");
+  const times=scalarSeries(r,"times",0,1e9),total=layers.reduce((s,l)=>s+l.final_mm,0);
+  const at=(days:number)=>layers.map(l=>({name:l.name,degree:consolidationDegree(l.Cv*days*86400/l.Hd**2),final_mm:l.final_mm})).map(l=>({...l,settlement_mm:l.degree*l.final_mm}));
+  const value=(days:number)=>at(days).reduce((s,l)=>s+l.settlement_mm,0);
+  let t90:null|number=null;
+  if(total>0){let hi=1;while(value(hi)<.9*total&&hi<1e14)hi*=2;if(value(hi)>=.9*total){let lo=0;for(let i=0;i<70;i++){const m=(lo+hi)/2;if(value(m)<.9*total)lo=m;else hi=m;}t90=hi;}}
+  return advanced("Terzaghi 1D, série de Fourier pour U(Tv), approximation courte durée","Couches indépendantes, surcharge instantanée, cv et Mœd constants. t90 de la somme des tassements est distinct des t90 de chaque couche. Pas de fluage ou couplage.",{final_primary_settlement_mm:round(total,8),total_t90_days:t90===null?null:round(t90,7),layers:layers.map(l=>({name:l.name,H_m:l.H,drainage_path_m:l.Hd,cv_m2_s:l.Cv,final_mm:round(l.final_mm,8)})),profile:times.map(t=>{const rows=at(t),settlement=rows.reduce((s,l)=>s+l.settlement_mm,0);return {time_days:t,settlement_mm:round(settlement,8),average_settlement_degree:total>0?round(settlement/total,9):null,layers:rows};})});
+}
+function calcOedometerLab(r:AdvancedInput){
+  const curve=inputRows(r,"curve",2).map(([s,e])=>({stress_kPa:requiredNumber(s,"Contrainte",0,1e7,true),void_ratio:requiredNumber(e,"Indice des vides",0,20)}));
+  if(curve.length<4||curve.some((p,i)=>i>0&&(p.stress_kPa<=curve[i-1].stress_kPa||p.void_ratio>curve[i-1].void_ratio)))throw new Error("Courbe de compression : au moins 4 paliers, contraintes croissantes et indices des vides non croissants.");
+  const a=intInput(r,"reloadStart",1,curve.length)-1,b=intInput(r,"reloadEnd",1,curve.length)-1,c=intInput(r,"virginStart",1,curve.length)-1,d=intInput(r,"virginEnd",1,curve.length)-1;
+  if(b<=a||d<=c||c<b)throw new Error("Segments de compression non valides.");
+  const index=(i:number,j:number)=>(curve[i].void_ratio-curve[j].void_ratio)/Math.log10(curve[j].stress_kPa/curve[i].stress_kPa);
+  const strain=(curve[c].void_ratio-curve[d].void_ratio)/(1+curve[c].void_ratio),Hd=num(r,"drainagePath",.0001,10),s0=num(r,"initialSettlement",-100,100),sf=num(r,"primarySettlement",-100,1000);
+  if(sf<=s0)throw new Error("Fin de primaire supérieure à la référence initiale requise.");
+  const time=inputRows(r,"timeCurve",2).map(([t,s])=>({time_s:requiredNumber(t,"Temps",0,1e12),settlement_mm:requiredNumber(s,"Tassement",-1000,1000)}));
+  if(time.length<3||time.some((v,i)=>i>0&&(v.time_s<=time[i-1].time_s||v.settlement_mm<time[i-1].settlement_mm)))throw new Error("Courbe temporelle monotone et au moins 3 points requise.");
+  const s50=(s0+sf)/2;let t50:number|null=null;
+  if(time[0].settlement_mm===s50&&time[0].time_s>0)t50=time[0].time_s;
+  for(let i=1;i<time.length&&t50===null;i++){const x=time[i-1],y=time[i];if(x.settlement_mm<=s50&&y.settlement_mm>=s50&&y.settlement_mm>x.settlement_mm){const f=(s50-x.settlement_mm)/(y.settlement_mm-x.settlement_mm);t50=x.time_s>0?Math.exp(Math.log(x.time_s)+f*Math.log(y.time_s/x.time_s)):x.time_s+f*(y.time_s-x.time_s);}}
+  const cc=index(c,d),cr=index(a,b);
+  return advanced("Indices sécants e–log10σ', estimation t50 et cv","Fenêtres et référence de fin primaire déclarées ; pas de détermination de préconsolidation, correction de déformation de l'appareil ni validation de l'essai.",{Cc:round(cc,8),Cr:round(cr,8),virgin_secant_oedometer_modulus_MPa:strain>0?round((curve[d].stress_kPa-curve[c].stress_kPa)/strain/1000,8):null,t50_s:t50===null?null:round(t50,6),cv_m2_s:t50!==null&&t50>0?.197*Hd*Hd/t50:null,t50_not_bracketed:t50===null,compression_curve:curve,time_curve:time,target50_mm:s50});
+}
+function positiveDefinite(A:number[][]){
+  const n=A.length,L=Array.from({length:n},()=>Array(n).fill(0) as number[]);
+  const diag=A.map((row,i)=>Math.sqrt(row[i]));
+  if(diag.some(x=>!Number.isFinite(x)||x<=0))return false;
+  for(let i=0;i<n;i++)for(let j=0;j<=i;j++){let v=A[i][j]/(diag[i]*diag[j]);for(let k=0;k<j;k++)v-=L[i][k]*L[j][k];if(i===j){if(v<1e-10)return false;L[i][j]=Math.sqrt(v);}else L[i][j]=v/L[j][j];}
+  return true;
+}
+function calcPileInteraction(r:AdvancedInput){
+  const N=num(r,"N",-1e9,1e9),My=num(r,"My",-1e10,1e10),Mx=num(r,"Mx",-1e10,1e10);
+  const piles=inputRows(r,"piles",6).map(([id,x,y,k,c,t])=>({id,x:requiredNumber(x,"x",-1000,1000),y:requiredNumber(y,"y",-1000,1000),k:requiredNumber(k,"Raideur",0,1e12,true),c:requiredNumber(c,"Rd compression",0,1e9),t:requiredNumber(t,"Rd traction",0,1e9)}));
+  if(piles.length<3||piles.length>30||new Set(piles.map(p=>p.id)).size!==piles.length||new Set(piles.map(p=>p.x+";"+p.y)).size!==piles.length)throw new Error("3 à 30 pieux de noms et positions distincts.");
+  if(typeof r.pairs!=="string"||!r.pairs.trim())throw new Error("Souplesses croisées obligatoires (NONE si nulles).");
+  const C=piles.map((p,i)=>piles.map((_,j)=>i===j?1/p.k:0)),seen=new Set<string>();
+  if(r.pairs.trim().toUpperCase()!=="NONE")for(const [a,b,v] of inputRows(r,"pairs",3)){const i=piles.findIndex(p=>p.id===a),j=piles.findIndex(p=>p.id===b),key=[i,j].sort((x,y)=>x-y).join(";");if(i<0||j<0||i===j||seen.has(key))throw new Error("Paire croisée invalide ou dupliquée.");seen.add(key);C[i][j]=C[j][i]=requiredNumber(v,"Souplesse croisée",0,1e6)/1000;}
+  if(!positiveDefinite(C))throw new Error("Matrice de souplesse non définie positive.");
+  const scale=Math.max(1,...piles.flatMap(p=>[Math.abs(p.x),Math.abs(p.y)])),V=piles.map(p=>[1,p.x/scale,p.y/scale]),invColumns=Array.from({length:3},(_,j)=>solveLinear(C,V.map(p=>p[j])));
+  const K=Array.from({length:3},(_,i)=>Array.from({length:3},(_,j)=>V.reduce((s,p,k)=>s+p[i]*invColumns[j][k],0))),u=solveLinear(K,[N,My/scale,Mx/scale]),forces=piles.map((_,i)=>invColumns.reduce((s,col,j)=>s+col[i]*u[j],0));
+  const residual=[forces.reduce((s,v)=>s+v,0)-N,forces.reduce((s,v,i)=>s+v*piles[i].x,0)-My,forces.reduce((s,v,i)=>s+v*piles[i].y,0)-Mx];
+  if(residual.some((x,i)=>Math.abs(x)>1e-6*Math.max(1,Math.abs([N,My,Mx][i]),forces.reduce((s,v,j)=>s+Math.abs(v)*(i===0?1:i===1?Math.abs(piles[j].x):Math.abs(piles[j].y)),0))))throw new Error("Équilibre du groupe couplé non satisfait.");
+  const rows=piles.map((p,i)=>{const F=forces[i],Rd=F>=0?p.c:p.t;return {name:p.id,x_m:p.x,y_m:p.y,axial_force_kN:round(F,7),displacement_mm:round(vecDot(V[i],u)*1000,7),Rd_kN:Rd,utilization:ratio(Math.abs(F),Rd),resistance_screen_insufficient:Math.abs(F)>Rd+1e-8};});
+  return advanced("Massif rigide, souplesse verticale couplée C, symétrie et positivité contrôlées","Les souplesses croisées sont prescrites et non calculées par un continuum 3D. Paires omises nulles ; pas de redistribution non linéaire ni vérification de rupture de bloc.",{pile_count:piles.length,coupled_pair_count:seen.size,origin_displacement_mm:round(u[0]*1000,8),maximum_compression_kN:round(Math.max(0,...forces),7),maximum_tension_kN:round(Math.max(0,...forces.map(f=>-f)),7),insufficient_pile_count:rows.filter(p=>p.resistance_screen_insufficient).length,equilibrium_residual:residual.map(v=>round(v,8)),piles:rows,compliance_mm_per_kN:C.map(row=>row.map(v=>v*1000)),continuum_3d_completed:false});
+}
+function calcRsoJacking(r:AdvancedInput){
+  const N=num(r,"N",0,1e9,true),ko=num(r,"kOld",0,1e12,true),kn=num(r,"kNew",0,1e12,true),oldRd=num(r,"oldRd",0,1e9,true),newRd=num(r,"newRd",0,1e9,true),jack=num(r,"jackLimit",0,1e9,true),lift=num(r,"liftLimit",0,10000,true),stages=scalarSeries(r,"stages",0,1000);
+  if(stages[0]!==0)throw new Error("La première étape doit être nulle.");
+  const equivalent=1/(1/ko+1/kn),rows=stages.map(d=>{
+    const F=equivalent*d/1000,old=N-F,valid=old>=-1e-8,up=F/ko*1000;
+    return {imposed_mm:d,transfer_kN:valid?round(F,7):null,old_reaction_kN:valid?round(Math.max(0,old),7):null,new_reaction_kN:valid?round(F,7):null,structure_lift_mm:valid?round(up,7):null,contact_valid:valid,comparison_exceeded:!valid||old>oldRd||F>newRd||F>jack||up>lift};
+  });
+  return advanced("Équilibre à deux ressorts, F=δ/(1/kancien+1/knouveau)","Simulation conceptuelle, pas une instruction d'exécution ou un plan de vérinage. Vérifier comportement réel, capacité du système, appuis et déplacements par ingénieur.",{initial_load_kN:N,equivalent_stiffness_kN_m:round(equivalent,6),imposed_displacement_at_old_support_unloading_mm:round(N/equivalent*1000,7),stages:rows,invalid_stage_count:rows.filter(x=>!x.contact_valid).length,comparison_exceeded_count:rows.filter(x=>x.comparison_exceeded).length,execution_sequence_approved:false});
+}
+function calcPumpingTest(r:AdvancedInput){
+  const Q=num(r,"Q",0,1000,true),radius=num(r,"radius",.01,100000),b=num(r,"thickness",.01,10000),start=num(r,"startTime",0,1e12,true),end=num(r,"endTime",start,1e12,true);
+  const data=inputRows(r,"measurements",2).map(([t,s])=>({time_s:requiredNumber(t,"Temps",0,1e12,true),drawdown_m:requiredNumber(s,"Rabattement",0,10000)}));
+  if(data.some((p,i)=>i>0&&p.time_s<=data[i-1].time_s))throw new Error("Temps strictement croissants.");
+  const fit=data.filter(p=>p.time_s>=start&&p.time_s<=end);
+  if(fit.length<3)throw new Error("Au moins trois points dans la fenêtre de régression.");
+  const xs=fit.map(p=>Math.log10(p.time_s)),ys=fit.map(p=>p.drawdown_m),xm=mean(xs),ym=mean(ys),den=xs.reduce((s,x)=>s+(x-xm)**2,0),slope=xs.reduce((s,x,i)=>s+(x-xm)*(ys[i]-ym),0)/den,intercept=ym-slope*xm;
+  if(!Number.isFinite(slope)||slope<=0)throw new Error("Pente semi-logarithmique non positive.");
+  const t0=10**(-intercept/slope),T=Math.log(10)*Q/(4*Math.PI*slope),S=2.25*T*t0/(radius*radius);
+  if(!Number.isFinite(t0)||!Number.isFinite(S)||t0<=0||S<=0)throw new Error("Interception ou storativité hors domaine numérique.");
+  const rss=xs.reduce((s,x,i)=>s+(ys[i]-(intercept+slope*x))**2,0),sst=ys.reduce((s,y)=>s+(y-ym)**2,0),maxU=radius**2*S/(4*T*fit[0].time_s);
+  return advanced("Droite de Cooper-Jacob, régression s en fonction de log10(t)","Paramètres indicatifs si hypothèses de l'aquifère captif vérifiées. Vérifier fenêtre, u, effets de puits et limites ; aucune validation automatique par R².",{fit_count:fit.length,slope_m_per_decade:round(slope,9),intercept_m:round(intercept,9),t0_s:t0,transmissivity_m2_s:T,storativity:S,equivalent_permeability_m_s:T/b,r_squared:sst>0?round(1-rss/sst,9):null,maximum_u_in_fit:maxU,late_time_warning:maxU>.01,storativity_warning:S>1,profile:data.map(p=>({...p,log10_time_s:Math.log10(p.time_s),in_fit:p.time_s>=start&&p.time_s<=end,predicted_m:p.time_s>=start&&p.time_s<=end?round(intercept+slope*Math.log10(p.time_s),8):null}))});
+}
+function calcSlabStrip(r:AdvancedInput){
+  const L=num(r,"length",.1,1000),width=num(r,"width",.01,100),EI=num(r,"EI",.001,1e12),ks=num(r,"ks",.01,1e10),base=num(r,"background",0,1e6),a=num(r,"loadStart",0,L),b=num(r,"loadEnd",0,L),p=num(r,"pressure",0,1e6),nel=intInput(r,"elements",8,60);
+  if(b<=a)throw new Error("Intervalle de surcharge invalide.");
+  const nodes=[...Array.from({length:nel+1},(_,i)=>i*L/nel),a,b].sort((x,y)=>x-y).filter((x,i,arr)=>i===0||x-arr[i-1]>1e-9*L),nd=nodes.length*2,K=Array.from({length:nd},()=>Array(nd).fill(0) as number[]),f=Array(nd).fill(0) as number[],els:{ids:number[];beam:number[][];spring:number[][];load:number[];h:number}[]=[];
+  for(let i=0;i<nodes.length-1;i++){
+    const x=nodes[i],y=nodes[i+1],h=y-x,h2=h*h,mid=(x+y)/2,q=width*(base+(mid>=a&&mid<=b?p:0)),ids=[2*i,2*i+1,2*i+2,2*i+3];
+    if(h<1e-7*L)throw new Error("Élément trop court.");
+    const beam=[[12,6*h,-12,6*h],[6*h,4*h2,-6*h,2*h2],[-12,-6*h,12,-6*h],[6*h,2*h2,-6*h,4*h2]].map(row=>row.map(v=>EI*v/h**3));
+    const spring=[[156,22*h,54,-13*h],[22*h,4*h2,13*h,-3*h2],[54,13*h,156,-22*h],[-13*h,-3*h2,-22*h,4*h2]].map(row=>row.map(v=>ks*width*h*v/420));
+    const load=[q*h/2,q*h2/12,q*h/2,-q*h2/12];
+    for(let j=0;j<4;j++){f[ids[j]]+=load[j];for(let k=0;k<4;k++)K[ids[j]][ids[k]]+=beam[j][k]+spring[j][k];}
+    els.push({ids,beam,spring,load,h});
+  }
+  const u=solveLinear(K,f),diagram:{x_m:number;moment_kNm:number;shear_kN:number}[]=[],samples:{x_m:number;displacement_mm:number;pressure_kPa:number}[]=[];
+  let reaction=0,reactionMoment=0,maxMoment=0,maxShear=0,minPressure=Infinity;
+  for(let i=0;i<els.length;i++){
+    const e=els[i],v=e.ids.map(j=>u[j]),s=e.spring.map(row=>vecDot(row,v)),end=e.beam.map((row,j)=>vecDot(row,v)+s[j]-e.load[j]);
+    reaction+=s[0]+s[2];reactionMoment+=s[0]*nodes[i]+s[1]+s[2]*nodes[i+1]+s[3];
+    if(i===0)diagram.push({x_m:nodes[i],moment_kNm:round(-end[1],7),shear_kN:round(-end[0],7)});
+    diagram.push({x_m:nodes[i+1],moment_kNm:round(end[3],7),shear_kN:round(end[2],7)});
+    maxMoment=Math.max(maxMoment,Math.abs(end[1]),Math.abs(end[3]));maxShear=Math.max(maxShear,Math.abs(end[0]),Math.abs(end[2]));
+    // Exact cubic extrema of the displacement (and linear spring pressure).
+    const h=e.h,A=2*v[0]+h*v[1]-2*v[2]+h*v[3],B=-3*v[0]-2*h*v[1]+3*v[2]-h*v[3],C=h*v[1],D=v[0],stations=[0,1,.25,.5,.75];
+    if(Math.abs(A)>1e-20){const disc=4*B*B-12*A*C;if(disc>=0)stations.push((-2*B-Math.sqrt(disc))/(6*A),(-2*B+Math.sqrt(disc))/(6*A));}else if(Math.abs(B)>1e-20)stations.push(-C/(2*B));
+    for(const t of [...new Set(stations)].filter(t=>t>=0&&t<=1).sort((a,b)=>a-b)){const disp=((A*t+B)*t+C)*t+D;minPressure=Math.min(minPressure,ks*disp);samples.push({x_m:round(nodes[i]+t*h,8),displacement_mm:round(disp*1000,8),pressure_kPa:round(ks*disp,8)});}
+  }
+  const load=width*(base*L+p*(b-a)),loadMoment=width*(base*L*L/2+p*(b*b-a*a)/2);
+  if(Math.abs(load-reaction)>1e-6*Math.max(1,load)||Math.abs(loadMoment-reactionMoment)>1e-6*Math.max(1,loadMoment))throw new Error("Équilibre de la bande non satisfait.");
+  return advanced("Bande libre, poutre Hermite sur ressorts Winkler cohérents","Pressions issues de ressorts bilatéraux. Traction détectée : le modèle ne justifie pas le contact. Efforts nodaux, pas de ferraillage, poinçonnement ni modèle de plaque 2D.",{element_count:els.length,applied_load_kN:round(load,7),spring_reaction_kN:round(reaction,7),vertical_balance_kN:round(load-reaction,9),moment_balance_kNm:round(loadMoment-reactionMoment,9),maximum_displacement_mm:Math.max(...samples.map(v=>v.displacement_mm)),minimum_spring_pressure_kPa:round(minPressure,8),maximum_spring_pressure_kPa:Math.max(...samples.map(v=>v.pressure_kPa)),spring_tension_detected:minPressure< -1e-7,maximum_nodal_moment_kNm:round(maxMoment,7),maximum_nodal_shear_kN:round(maxShear,7),profile:samples,moment_diagram:diagram,slab_reinforcement_designed:false});
+}
+function calcPressuremeterCurve(r:AdvancedInput){
+  const initial=num(r,"cavityVolume",0,1e8,true),p0=num(r,"p0",0,1000),curve=inputRows(r,"curve",3).map(([p,v30,v60])=>({pressure_MPa:requiredNumber(p,"Pression corrigée",0,1000),volume30_cm3:requiredNumber(v30,"Volume total 30s",0,1e8,true),volume60_cm3:requiredNumber(v60,"Volume total 60s",0,1e8,true)}));
+  if(curve.length<4||curve.some((v,i)=>v.volume60_cm3<v.volume30_cm3||i>0&&(v.pressure_MPa<=curve[i-1].pressure_MPa||v.volume60_cm3<curve[i-1].volume60_cm3)))throw new Error("Pressions croissantes, volumes 60 s non décroissants et V60≥V30 requis.");
+  const a=intInput(r,"elasticStart",1,curve.length)-1,b=intInput(r,"elasticEnd",1,curve.length)-1;
+  if(b<=a||curve[b].volume60_cm3<=curve[a].volume60_cm3)throw new Error("Fenêtre pseudo-élastique invalide.");
+  const p1=curve[a],p2=curve[b],Em=2.66*(p1.volume60_cm3+p2.volume60_cm3)/2*(p2.pressure_MPa-p1.pressure_MPa)/(p2.volume60_cm3-p1.volume60_cm3),target=2*initial;
+  let pl:number|null=null;
+  if(target===curve[0].volume60_cm3)pl=curve[0].pressure_MPa;
+  for(let i=1;i<curve.length&&pl===null;i++){const x=curve[i-1],y=curve[i];if(target>=x.volume60_cm3&&target<=y.volume60_cm3&&y.volume60_cm3>x.volume60_cm3)pl=x.pressure_MPa+(target-x.volume60_cm3)/(y.volume60_cm3-x.volume60_cm3)*(y.pressure_MPa-x.pressure_MPa);}
+  const flags:string[]=[];if(pl===null)flags.push("Doublement de volume non encadré par les mesures ; aucune extrapolation.");if(pl!==null&&pl<=p0)flags.push("pl ≤ p0 : pression limite nette indisponible.");if(target<=p2.volume60_cm3)flags.push("Doublement atteint avant la fin du segment pseudo-élastique : choix à revoir.");
+  return advanced("Em sécant = 2,66 Vtotal,moy Δp/ΔV ; interpolation du doublement de volume","Entrées déjà corrigées et converties en volume total. Fenêtre et volume initial à justifier ; pas de calcul automatique de pf ni d'extrapolation de pl.",{Em_MPa:round(Em,8),doubling_target_cm3:target,limit_pressure_interpolated_MPa:pl===null?null:round(pl,8),net_limit_pressure_MPa:pl!==null&&pl>p0?round(pl-p0,8):null,creep_pressure_MPa:null,p0_MPa:p0,flags,curve:curve.map((v,i)=>({...v,step:i+1,creep_cm3:round(v.volume60_cm3-v.volume30_cm3,8),in_elastic_window:i>=a&&i<=b})),standard_validation_completed:false});
+}
+function calcGeoReport(r:AdvancedInput){
+  if(typeof r.title!=="string"||!r.title.trim()||r.title.length>200)throw new Error("Titre obligatoire (200 caractères maximum).");
+  if(!Array.isArray(r.analyses)||r.analyses.length<1||r.analyses.length>20)throw new Error("Analyses serveur obligatoires (1 à 20).");
+  const entries=r.analyses.map((v:unknown)=>{
+    if(!v||typeof v!=="object")throw new Error("Analyse serveur invalide.");
+    const a=v as Record<string,unknown>;
+    if(typeof a.id!=="string"||typeof a.module_code!=="string"||typeof a.calculation_version!=="string"||!["draft","validated"].includes(String(a.status))||a.module_code==="M50")throw new Error("Analyse serveur invalide ou non retenue.");
+    return {id:a.id,module_code:a.module_code,title:a.title,calculation_version:a.calculation_version,status_at_snapshot:a.status,created_at:a.created_at,standard_refs:a.standard_refs,inputs:a.inputs,outputs:a.outputs};
+  });
+  if(new Set(entries.map(a=>a.id)).size!==entries.length)throw new Error("Analyses dupliquées.");
+  if(JSON.stringify(entries).length>3_000_000)throw new Error("Instantané trop volumineux : réduire la sélection.");
+  return {method:"Instantané traçable des analyses enregistrées",calculation_scope:"Note de travail ; revue indépendante requise",title:r.title.trim(),analysis_count:entries.length,draft_count:entries.filter(a=>a.status_at_snapshot==="draft").length,engineering_note:"Statuts constatés à la date de création. Un statut validé ne certifie pas le moteur. Note sans signature ni conclusion normative automatique.",entries,automatic_approval:false};
 }

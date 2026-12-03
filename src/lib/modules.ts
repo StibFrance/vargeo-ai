@@ -1806,6 +1806,508 @@ export const MODULES: ModuleDefinition[] = [
       }
     ],
     "caution": "AIDE À LA DÉCISION — Charges annuelles constantes en euros réels, payées en fin d'année, sans valeur résiduelle ni inflation nominale. Poids et notes déclarés par le rédacteur, pas une validation. Seules variantes EXAMINABLE avec toutes notes renseignées comparées sur coût, durée et score ; les autres restent exclues de la dominance. Aucune variante recommandée ou sélectionnée automatiquement."
+  },
+  {
+    "code": "M41",
+    "slug": "plastic-triaxial",
+    "title": "PLASTIC LAB",
+    "short": "Loi locale élastoplastique — triaxial",
+    "description": "Chemin de compression triaxiale drainée monotone à confinement effectif constant, élasticité axiale puis plateau de Mohr-Coulomb parfait.",
+    "standards": [
+      "EN 1997-2",
+      "NF EN ISO 17892-9"
+    ],
+    "fields": [
+      {
+        "name": "E",
+        "label": "Module de Young",
+        "type": "number",
+        "unit": "MPa",
+        "defaultValue": 30
+      },
+      {
+        "name": "phi",
+        "label": "Frottement effectif",
+        "type": "number",
+        "unit": "°",
+        "defaultValue": 30
+      },
+      {
+        "name": "c",
+        "label": "Cohésion effective",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 10
+      },
+      {
+        "name": "sigma3",
+        "label": "Confinement effectif constant",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 100
+      },
+      {
+        "name": "strains",
+        "label": "Déformation axiale cumulée (%) ; une valeur par ligne",
+        "type": "textarea",
+        "defaultValue": "0\n0.1\n0.3\n0.6\n1\n2"
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Point matériel réduit à un chemin de contrainte triaxial monotone ; pas de loi tensorielle 2D/3D, écoulement plastique volumique, dilatance, déchargement, écrouissage, ni solveur MEF non linéaire."
+  },
+  {
+    "code": "M42",
+    "slug": "fem-load-phases",
+    "title": "FEM PHASE",
+    "short": "Étapes de chargement élastique 2D",
+    "description": "Superposition des réponses M30 à des chargements et déchargements successifs sur un même maillage ; enveloppes de déplacements et bilan par phase.",
+    "standards": [
+      "EN 1997-1",
+      "EN 1997-2"
+    ],
+    "fields": [
+      {
+        "name": "width",
+        "label": "Largeur du domaine",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 20
+      },
+      {
+        "name": "nx",
+        "label": "Divisions horizontales (4–20)",
+        "type": "number",
+        "defaultValue": 12
+      },
+      {
+        "name": "layers",
+        "label": "Couche; H (m); E (MPa); ν; divisions verticales",
+        "type": "textarea",
+        "defaultValue": "Limon;4;15;0.3;6\nMarne;6;45;0.28;8"
+      },
+      {
+        "name": "phases",
+        "label": "Phase; début x (m); fin x (m); variation de pression (kPa)",
+        "type": "textarea",
+        "defaultValue": "Chargement 1;8;12;100\nChargement 2;7;13;50\nDéchargement;8;12;-30"
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Superposition linéaire, géométrie, matériaux et limites inchangés. Les pressions cumulées ne doivent pas devenir négatives. Pas d'activation/désactivation d'éléments, excavation, construction d'appuis, plasticité, consolidation ou contraintes initiales."
+  },
+  {
+    "code": "M43",
+    "slug": "consolidation-time",
+    "title": "CONSOLIDATION",
+    "short": "Consolidation primaire 1D — temps",
+    "description": "Évolution du tassement par la solution de Terzaghi, couches indépendantes, chargement instantané uniforme en excès de pression initiale.",
+    "standards": [
+      "EN 1997-1",
+      "NF EN ISO 17892-5"
+    ],
+    "fields": [
+      {
+        "name": "layers",
+        "label": "Couche; H (m); Mœd (MPa); Δσ' (kPa); cv (m²/s); Hdr (m)",
+        "type": "textarea",
+        "defaultValue": "Argile;3;5;50;0.0000001;1.5\nLimon;2;10;30;0.000001;2"
+      },
+      {
+        "name": "times",
+        "label": "Temps écoulés (jours), un par ligne",
+        "type": "textarea",
+        "defaultValue": "0\n1\n7\n30\n90\n180\n365"
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Solution unidimensionnelle linéaire par couche avec drainage simple/double, cv et Mœd constants, sans fluage, couplage intercouche ni chargements progressifs."
+  },
+  {
+    "code": "M44",
+    "slug": "oedometer-lab",
+    "title": "LAB PRO",
+    "short": "Œdomètre — indices de compression et cv",
+    "description": "Indices Cc et Cr sur paliers choisis par l'opérateur, module sécant, coefficient cv estimé à t50 à partir d'une courbe de tassement corrigée.",
+    "standards": [
+      "NF EN ISO 17892-5"
+    ],
+    "fields": [
+      {
+        "name": "curve",
+        "label": "Contrainte effective (kPa); indice des vides — compression croissante",
+        "type": "textarea",
+        "defaultValue": "25;0.90\n50;0.86\n100;0.82\n200;0.70\n400;0.58"
+      },
+      {
+        "name": "reloadStart",
+        "label": "Indice du premier palier du segment recompression",
+        "type": "number",
+        "defaultValue": 1
+      },
+      {
+        "name": "reloadEnd",
+        "label": "Indice du dernier palier du segment recompression",
+        "type": "number",
+        "defaultValue": 3
+      },
+      {
+        "name": "virginStart",
+        "label": "Indice du premier palier du segment vierge",
+        "type": "number",
+        "defaultValue": 3
+      },
+      {
+        "name": "virginEnd",
+        "label": "Indice du dernier palier du segment vierge",
+        "type": "number",
+        "defaultValue": 5
+      },
+      {
+        "name": "drainagePath",
+        "label": "Chemin de drainage pendant le palier",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 0.01
+      },
+      {
+        "name": "initialSettlement",
+        "label": "Tassement de référence initial corrigé",
+        "type": "number",
+        "unit": "mm",
+        "defaultValue": 0
+      },
+      {
+        "name": "primarySettlement",
+        "label": "Tassement de fin de primaire corrigé (absolu)",
+        "type": "number",
+        "unit": "mm",
+        "defaultValue": 1
+      },
+      {
+        "name": "timeCurve",
+        "label": "Temps (s); tassement (mm), monotone",
+        "type": "textarea",
+        "defaultValue": "0;0\n60;0.25\n240;0.5\n900;0.85\n3600;1"
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Segments et fin de consolidation primaire prescrits après lecture experte. Interpolation linéaire en log du temps sauf à t=0 ; cv indicatif = 0,197 Hdr²/t50. Pas de détermination automatique de préconsolidation, corrections d'appareil ni qualification de l'essai."
+  },
+  {
+    "code": "M45",
+    "slug": "pile-interaction",
+    "title": "PIEUX INTERACTION",
+    "short": "Groupe de pieux — souplesse couplée",
+    "description": "Répartition des charges d'un massif rigide par matrice de souplesse symétrique fournie, interaction verticale entre positions en plan.",
+    "standards": [
+      "NF P 94-262",
+      "EN 1997-1"
+    ],
+    "fields": [
+      {
+        "name": "piles",
+        "label": "ID; x (m); y (m); raideur propre (kN/m); Rd comp. (kN); Rd traction (kN)",
+        "type": "textarea",
+        "defaultValue": "P1;-1;-1;30000;250;100\nP2;1;-1;30000;250;100\nP3;1;1;30000;250;100\nP4;-1;1;30000;250;100"
+      },
+      {
+        "name": "pairs",
+        "label": "ID1; ID2; souplesse croisée (mm/kN), ou NONE",
+        "type": "textarea",
+        "defaultValue": "P1;P2;0.005\nP2;P3;0.005\nP3;P4;0.005\nP4;P1;0.005"
+      },
+      {
+        "name": "N",
+        "label": "Effort normal (compression positive)",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 600
+      },
+      {
+        "name": "My",
+        "label": "Moment conjugué à x (Σ xNi)",
+        "type": "number",
+        "unit": "kN·m",
+        "defaultValue": 60
+      },
+      {
+        "name": "Mx",
+        "label": "Moment conjugué à y (Σ yNi)",
+        "type": "number",
+        "unit": "kN·m",
+        "defaultValue": 40
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Coefficients croisés fournis par un modèle indépendant, paires omises supposées nulles. Matrice symétrique définie positive obligatoire. Modèle linéaire vertical de groupe, pas de calcul continu 3D, p-y, bloc de rupture, plastification ou tassements normatifs."
+  },
+  {
+    "code": "M46",
+    "slug": "rso-jacking",
+    "title": "RSO VERINAGE",
+    "short": "Transfert de charge — modèle axial à deux appuis",
+    "description": "Appui existant et reprise nouvelle élastiques, déplacement relatif de vérin imposé, transfert de charge, soulèvement et contrôles de résistances prescrites.",
+    "standards": [
+      "NF P 94-500",
+      "NF P 94-262",
+      "NF EN 14199"
+    ],
+    "fields": [
+      {
+        "name": "N",
+        "label": "Charge permanente transférable prescrite",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 300
+      },
+      {
+        "name": "kOld",
+        "label": "Raideur axiale existante",
+        "type": "number",
+        "unit": "kN/m",
+        "defaultValue": 50000
+      },
+      {
+        "name": "kNew",
+        "label": "Raideur axiale reprise nouvelle",
+        "type": "number",
+        "unit": "kN/m",
+        "defaultValue": 80000
+      },
+      {
+        "name": "oldRd",
+        "label": "Résistance de comparaison appui existant",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 400
+      },
+      {
+        "name": "newRd",
+        "label": "Résistance de comparaison reprise nouvelle",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 350
+      },
+      {
+        "name": "jackLimit",
+        "label": "Effort maximal de comparaison du dispositif",
+        "type": "number",
+        "unit": "kN",
+        "defaultValue": 300
+      },
+      {
+        "name": "liftLimit",
+        "label": "Soulèvement maximal de comparaison",
+        "type": "number",
+        "unit": "mm",
+        "defaultValue": 3
+      },
+      {
+        "name": "stages",
+        "label": "Déplacements relatifs imposés (mm), par ligne",
+        "type": "textarea",
+        "defaultValue": "0\n1\n2\n4\n6"
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Modèle conceptuel monotone à deux ressorts et tête rigide ; charge initiale entièrement sur l'appui existant. Aucun mode opératoire de vérinage, séquence de chantier, résistance de structure, redressement ou contrôle de sécurité réel. Rejet du décollement de l'appui existant."
+  },
+  {
+    "code": "M47",
+    "slug": "pumping-test",
+    "title": "HYDRO PRO",
+    "short": "Essai de pompage — Cooper-Jacob",
+    "description": "Régression semi-logarithmique sur fenêtre tardive prescrite d'un piézomètre d'observation, transmissivité, storativité et contrôle du paramètre u.",
+    "standards": [
+      "NF EN ISO 22282-4",
+      "EN 1997-2"
+    ],
+    "fields": [
+      {
+        "name": "Q",
+        "label": "Débit constant de pompage",
+        "type": "number",
+        "unit": "m³/s",
+        "defaultValue": 0.002
+      },
+      {
+        "name": "radius",
+        "label": "Distance au puits pompé",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 10
+      },
+      {
+        "name": "thickness",
+        "label": "Épaisseur aquifère captive",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 8
+      },
+      {
+        "name": "startTime",
+        "label": "Début de fenêtre choisie",
+        "type": "number",
+        "unit": "s",
+        "defaultValue": 1000
+      },
+      {
+        "name": "endTime",
+        "label": "Fin de fenêtre choisie",
+        "type": "number",
+        "unit": "s",
+        "defaultValue": 100000
+      },
+      {
+        "name": "measurements",
+        "label": "Temps depuis démarrage (s); rabattement (m)",
+        "type": "textarea",
+        "defaultValue": "100;0.2\n1000;0.8\n10000;1.2\n100000;1.6"
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Aquifère captif homogène isotrope étendu, puits complet, débit constant, piézomètre distinct. La fenêtre tardive est choisie par l'ingénieur. Contrôler u, limites, effets de puits et qualité de l'ajustement. Pas de modèle de rabattement multi-puits, nappe libre ou stockage de puits."
+  },
+  {
+    "code": "M48",
+    "slug": "slab-strip",
+    "title": "DALLE PRO",
+    "short": "Bande de dallage flexible sur Winkler",
+    "description": "Poutre Euler-Bernoulli en bande de largeur définie, ressorts bilatéraux continus et charge uniforme localisée, flèches, pressions et efforts.",
+    "standards": [
+      "EN 1992-1-1",
+      "EN 1997-1",
+      "NF DTU 13.3"
+    ],
+    "fields": [
+      {
+        "name": "length",
+        "label": "Longueur de bande",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 8
+      },
+      {
+        "name": "width",
+        "label": "Largeur de bande",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 1
+      },
+      {
+        "name": "EI",
+        "label": "Rigidité de flexion effective pour la bande",
+        "type": "number",
+        "unit": "kN·m²",
+        "defaultValue": 10000
+      },
+      {
+        "name": "ks",
+        "label": "Module de réaction prescrit",
+        "type": "number",
+        "unit": "kN/m³",
+        "defaultValue": 15000
+      },
+      {
+        "name": "background",
+        "label": "Pression uniforme permanente",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 20
+      },
+      {
+        "name": "loadStart",
+        "label": "Début de surcharge",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 3
+      },
+      {
+        "name": "loadEnd",
+        "label": "Fin de surcharge",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 5
+      },
+      {
+        "name": "pressure",
+        "label": "Surcharge uniforme additionnelle",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 100
+      },
+      {
+        "name": "elements",
+        "label": "Éléments (8–60)",
+        "type": "number",
+        "defaultValue": 32
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Bande 1D, bords libres, ressorts élastiques bilatéraux. Toute traction de ressort signale que le modèle sans décollement est inadapté. Pas de plaque 2D, joints, poinçonnement, ferraillage, fissuration ou tassement multicouche."
+  },
+  {
+    "code": "M49",
+    "slug": "pressuremeter-curve",
+    "title": "PRESSIO EXPERT",
+    "short": "Courbe pressiométrique corrigée",
+    "description": "Module Ménard sécant sur fenêtre choisie, courbe de fluage, pression limite par interpolation si le doublement de volume est atteint.",
+    "standards": [
+      "NF EN ISO 22476-4:2021"
+    ],
+    "fields": [
+      {
+        "name": "cavityVolume",
+        "label": "Volume total initial de cavité retenu et justifié",
+        "type": "number",
+        "unit": "cm³",
+        "defaultValue": 600
+      },
+      {
+        "name": "p0",
+        "label": "Contrainte horizontale initiale corrigée retenue",
+        "type": "number",
+        "unit": "MPa",
+        "defaultValue": 0.05
+      },
+      {
+        "name": "elasticStart",
+        "label": "Indice de début du segment pseudo-élastique",
+        "type": "number",
+        "defaultValue": 2
+      },
+      {
+        "name": "elasticEnd",
+        "label": "Indice de fin du segment pseudo-élastique",
+        "type": "number",
+        "defaultValue": 4
+      },
+      {
+        "name": "curve",
+        "label": "Pression corrigée (MPa); volume TOTAL corrigé à 30 s (cm³); volume TOTAL corrigé à 60 s (cm³)",
+        "type": "textarea",
+        "defaultValue": "0.05;610;615\n0.2;640;650\n0.4;680;690\n0.6;720;730\n0.9;880;900\n1.2;1180;1200"
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Volumes totaux de cavité, pas les seuls volumes injectés, à convertir et corriger en amont d'après étalonnage. Fenêtre et volume initial prescrits. Em indicatif avec ν conventionnel 0,33 ; aucune extrapolation de pl hors mesures. Pas de calcul automatique pf, correction d'appareil, validation ISO ou interprétation d'essai non conforme."
+  },
+  {
+    "code": "M50",
+    "slug": "geo-report",
+    "title": "GEO REPORT",
+    "short": "Note de calcul traçable — affaire",
+    "description": "Constitution d'un instantané de calculs enregistrés de l'affaire, avec identifiants, hypothèses, versions, résultats, statuts et note HTML imprimable.",
+    "standards": [
+      "NF P 94-500"
+    ],
+    "fields": [
+      {
+        "name": "title",
+        "label": "Titre de la note",
+        "type": "text",
+        "defaultValue": "Note de calcul — synthèse technique"
+      },
+      {
+        "name": "selection",
+        "label": "Identifiants UUID de 1 à 20 calculs séparés par ; ou ALL pour les 20 derniers",
+        "type": "text",
+        "defaultValue": "ALL"
+      }
+    ],
+    "caution": "NOTE DE TRAVAIL — Affaire obligatoire. Les analyses proviennent du serveur et non du formulaire. Note de travail imprimable avec extraits graphiques, données complètes conservées dans l'instantané, sans signature ou certification automatique. ALL retient au plus 20 calculs les plus récents, hors M50 et superseded."
   }
 ] as ModuleDefinition[]
 ];
