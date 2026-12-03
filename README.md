@@ -80,3 +80,7 @@ Voir `docs/DEPLOYMENT.md`.
 M51 : MEF 2D Drucker-Prager associé, écrouissage positif, état K0, chargement incrémental. M52 : excavation intérieure progressive par désactivation de triangles et retrait du poids propre, mémoire plastique. Prototypes non qualifiés ; voir `docs/GEO5_COMPETITIVE_ROADMAP.md` et `docs/ENGINEERING_VALIDATION.md`.
 
 M53 : stabilité polygonale Spencer et Morgenstern-Price demi-sinus, forces et moments, admissibilité de la ligne de poussée. Surface prescrite, pas de recherche critique.
+
+## Desktop Windows V3 (recette)
+
+Client autonome Electron : moteurs locaux M1–M53, SQLite, historique, note M50 HTML/PDF, export JSON, sauvegarde ; portail isolé et passerelle IA authentifiée sans clé embarquée. Voir `desktop/README.md` et workflow Windows. Option serveur `AI_PROVIDER=openai-responses`, `OPENAI_API_KEY` et `AI_MODEL` pour l'API Responses officielle (sans modifier la configuration existante par défaut). Le nouvel installateur n'est pas signé, aucune synchronisation automatique ni qualification métier externe.

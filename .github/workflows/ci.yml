@@ -45,6 +45,8 @@ jobs:
         run: npm run test:calculations
       - name: Qualification numerical cross-check (53 modules)
         run: npm run test:qualification
+      - name: OpenAI Responses adapter tests (mock)
+        run: npm run test:ai-provider
       - name: DOCX tests
         run: npm run test:docx
       - name: Build

@@ -1,0 +1,10 @@
+import {build} from "esbuild";
+import {mkdir} from "node:fs/promises";
+import {fileURLToPath} from "node:url";
+import path from "node:path";
+const root=fileURLToPath(new URL("../../",import.meta.url)),desktop=path.join(root,"desktop"),out=path.join(desktop,"src/generated");
+await mkdir(out,{recursive:true});
+const common={bundle:true,absWorkingDir:root,nodePaths:[path.join(desktop,"node_modules")],logLevel:"info",legalComments:"eof"};
+await build({...common,entryPoints:["desktop/src/engine.ts"],outfile:path.join(out,"engine.cjs"),platform:"node",target:"node24",format:"cjs"});
+await build({...common,entryPoints:["desktop/src/worker.ts"],outfile:path.join(out,"worker.cjs"),platform:"node",target:"node24",format:"cjs"});
+await build({...common,entryPoints:["desktop/src/renderer.tsx"],outfile:path.join(out,"renderer.js"),platform:"browser",target:"chrome145",jsx:"automatic",format:"iife",minify:true,define:{"process.env.NODE_ENV":JSON.stringify("production")}});
