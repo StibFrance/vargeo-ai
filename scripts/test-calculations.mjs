@@ -265,6 +265,7 @@ const wetWall=calculateModule("stab",{H:2,phi:30,gamma:18,gammaSat:20,surcharge:
 near(wetWall.horizontal_actions_kN_per_m.total,26.41,.01);
 console.log("Revue M1–M9 : données manquantes/invalides rejetées, eau en contraintes effectives.");
 
+{
 // M51/M52: independently derived homogeneous constrained compression,
 // local plastic consistency/apex, geostatic initial equilibrium and material removal.
 const nonlinear={width:4,nx:4,layers:"S;2;10;0;0;10;1;0;1;2",loadStart:0,loadEnd:4,pressure:100,steps:4};
@@ -294,3 +295,5 @@ near(cutZero.maximum_displacement_mm,0,1e-8);
 assert.throws(()=>calculateModule("fem-excavation",{...excavation,phases:"A;2;0\nB;1;0"}),/croissantes/);
 assert.throws(()=>calculateModule("fem-drucker-prager",{...nonlinear,layers:"S;2;10;0;0;0;1;20;0.1;2"}),/K0 initial/);
 console.log("M51/M52 : retour plastique cône/sommet, compression analytique, raffinement, équilibre K0 et excavation par retrait d'éléments OK.");
+
+}
