@@ -73,3 +73,15 @@ Le calcul M23 est une formulation par éléments finis de poutre unidimensionnel
 | M29 CPT PRO | Correction qc/qt et indices normalisés | Qtn, SBT complet, corrélations calibrées, import terrain natif, liquéfaction, portance |
 
 M24–M29 : version 2.2.0-pre. Aucun solveur MEF 2D du massif à ce stade. Tous les ajouts restent en pré-dimensionnement ; revue indépendante requise.
+
+## Quatrième extension (M30–M34)
+
+| Code | Ajout | Écart résiduel |
+|---|---|---|
+| M30 FEM 2D | Éléments finis triangulaires 2D élastiques multicouches en déformation plane, surcharge verticale et cartes d'incréments | Plasticité, Mohr-Coulomb/Hardening Soil, contraintes initiales, excavation/phasage, géométrie libre, contact, consolidation couplée, validation normative |
+| M31 FEM HYDRO | Darcy 2D saturé permanent anisotrope, drain prescrit, cartes de charge/pression/gradient et bilan | Nappe libre, non-saturé, recharge et transitoire, pompage, consolidation couplée, érosion |
+| M32 GEO 3D | Interpolation 2,5D des interfaces, visualisation et contrôle croisé | Modèle volumique 3D, discontinuités, géostatistique et incertitudes probabilistes |
+| M33 RGA EXPERT | Matrice contradictoire des hypothèses et des éléments documentés | Qualification experte des preuves, données réelles et conclusion argumentée indépendante |
+| M34 RSO EXPERT | Comparaison des coûts saisis, délais et contrôles déclarés | Dimensionnement intégré des variantes, calculs de transfert/vérinage, chiffrage complet, validation d'ingénieur |
+
+M30–M34 : version 2.3.0-pre. Les modules M30 et M31 introduisent une formulation MEF 2D élémentaire ; il ne s'agit pas d'une suite MEF géotechnique générale. Le logiciel n'attribue aucune causalité et ne recommande aucune variante RSO automatiquement.

@@ -69,6 +69,11 @@ export function calculateModule(slug: string, raw: Record<string, unknown>) {
     case "supported-screen": return calcElasticScreen(raw,true);
     case "rigid-raft": return calcRigidRaft(raw);
     case "cpt-pro": return calcCptPro(raw);
+    case "fem-plane-strain": return calcFemPlaneStrain(raw);
+    case "fem-seepage": return calcFemSeepage(raw);
+    case "geo-horizons": return calcGeoHorizons(raw);
+    case "rga-expert": return calcRgaExpert(raw);
+    case "rso-expert": return calcRsoExpert(raw);
     default: throw new Error("Module inconnu");
   }
 }
@@ -613,4 +618,240 @@ function calcCptPro(r:AdvancedInput) {
     return {depth_m:z,qc_MPa:round(q/1000,6),qt_MPa:round(qt/1000,6),fs_kPa:f,u2_kPa:p,sigma_v_kPa:sigma,u0_kPa:p0,effective_vertical_kPa:round(effective,6),net_tip_kPa:round(net,6),Qt:Qt===null?null:round(Qt,6),Fr_pct:Fr===null?null:round(Fr,6),Bq:Bq===null?null:round(Bq,6),Ic_linear_normalization:Ic===null?null:round(Ic,6),flags};
   });
   return advanced("Correction qt = qc + (1-a)u2 ; paramètres normalisés Qt, Fr, Bq ; Ic à n=1","Référence : approche Qt–Fr décrite dans le guide CPT Robertson. Ic linéaire n'est pas Ic à Qtn variable, et ne distingue pas toutes les zones SBT. Vérifier mesures, étalonnage, saturation et contraintes ; pas de déduction lithologique ou de paramètres de dimensionnement automatiques.",{area_ratio:a,measurement_count:records.length,cptu_count:records.filter(p=>p.u2_kPa!==null).length,flagged_count:records.filter(p=>p.flags.length).length,normalized_index_count:records.filter(p=>p.Ic_linear_normalization!==null).length,records});
+}
+
+/* M30–M34 : solveurs élémentaires bornés et registres d'aide à la décision.
+   Aucune qualification normative ou attribution causale automatique. */
+type MeshNode={x:number;z:number};
+type MeshTri={ids:[number,number,number];layer:number;area:number;b:number[];c:number[]};
+type MeshLayer={name:string;h:number;p1:number;p2:number;nz:number};
+type Mesh2D={nodes:MeshNode[];tris:MeshTri[];xs:number[];zs:number[];width:number;height:number;layers:MeshLayer[]};
+type SparseMatrix=Map<number,number>[];
+function meshLayers(r:AdvancedInput,kind:"elastic"|"hydraulic"):MeshLayer[]{
+  const a=inputRows(r,"layers",5).map(([name,h,p1,p2,nz])=>{
+    const n=requiredNumber(nz,"Divisions verticales",1,30);
+    if(!Number.isInteger(n))throw new Error("Divisions verticales : entier requis.");
+    return {name,h:requiredNumber(h,"Épaisseur",.05,500),p1:requiredNumber(p1,kind==="elastic"?"E (MPa)":"kx (m/s)",kind==="elastic"?.001:1e-12,kind==="elastic"?1e6:1),p2:requiredNumber(p2,kind==="elastic"?"ν":"kz (m/s)",kind==="elastic"?0:1e-12,kind==="elastic"?.45:1),nz:n};
+  });
+  if(a.length>8||a.reduce((s,l)=>s+l.nz,0)>30)throw new Error("Maillage limité à 8 couches et 30 divisions verticales au total.");
+  return a;
+}
+function makeMesh(width:number,nx:number,layers:MeshLayer[],extraXs:number[]=[]):Mesh2D{
+  const xs=[...Array.from({length:nx+1},(_,i)=>width*i/nx),...extraXs].sort((a,b)=>a-b).filter((x,i,a)=>i===0||x-a[i-1]>1e-10*width);
+  const zs=[0],rowLayers:number[]=[];let z=0;
+  layers.forEach((l,i)=>{for(let j=1;j<=l.nz;j++){zs.push(z+l.h*j/l.nz);rowLayers.push(i);}z+=l.h;});
+  const height=z,nodes:MeshNode[]=zs.flatMap(z=>xs.map(x=>({x,z}))),tris:MeshTri[]=[];
+  if(nodes.length>1100)throw new Error("Maillage trop volumineux.");
+  const m=xs.length;
+  const triangle=(ids:[number,number,number],layer:number)=>{
+    const [a,b,c]=ids.map(i=>nodes[i]),det=(b.x-a.x)*(c.z-a.z)-(c.x-a.x)*(b.z-a.z);
+    if(!(det>0))throw new Error("Triangle dégénéré.");
+    tris.push({ids,layer,area:det/2,b:[(b.z-c.z)/det,(c.z-a.z)/det,(a.z-b.z)/det],c:[(c.x-b.x)/det,(a.x-c.x)/det,(b.x-a.x)/det]});
+  };
+  for(let j=0;j<zs.length-1;j++)for(let i=0;i<xs.length-1;i++){
+    const dx=xs[i+1]-xs[i],dz=zs[j+1]-zs[j];
+    if(Math.max(dx/dz,dz/dx)>80)throw new Error("Éléments trop allongés : ajuster les divisions et limites.");
+    const a=j*m+i,b=a+1,c=a+m,d=c+1;
+    // Alternating diagonal mitigates a systematic directional bias.
+    if((i+j)%2===0){triangle([a,b,d],rowLayers[j]);triangle([a,d,c],rowLayers[j]);}
+    else {triangle([a,b,c],rowLayers[j]);triangle([b,d,c],rowLayers[j]);}
+  }
+  return {nodes,tris,xs,zs,width,height,layers};
+}
+function sparseMatrix(n:number):SparseMatrix{return Array.from({length:n},()=>new Map<number,number>());}
+function addEntry(K:SparseMatrix,i:number,j:number,value:number){if(value!==0)K[i].set(j,(K[i].get(j)??0)+value);}
+function matVec(K:SparseMatrix,v:number[]):number[]{return K.map(row=>{let s=0;for(const [j,a] of row)s+=a*v[j];return s;});}
+function vecDot(a:number[],b:number[]):number{return a.reduce((s,x,i)=>s+x*b[i],0);}
+function norm2(v:number[]):number{return Math.sqrt(vecDot(v,v));}
+function sparseDirichlet(K:SparseMatrix,f:number[],fixed:Map<number,number>){
+  // Eliminate prescribed DOFs, Jacobi-preconditioned CG for symmetric SPD system.
+  const nd=f.length,free=Array.from({length:nd},(_,i)=>i).filter(i=>!fixed.has(i)),index=Array(nd).fill(-1) as number[];
+  free.forEach((g,i)=>index[g]=i);
+  const A=sparseMatrix(free.length),rhs=free.map(g=>f[g]);
+  free.forEach((g,i)=>{for(const [j,a] of K[g]){if(fixed.has(j))rhs[i]-=a*fixed.get(j)!;else addEntry(A,i,index[j],a);}});
+  const diag=A.map((row,i)=>row.get(i)??0);
+  if(diag.some(x=>!Number.isFinite(x)||x<=0))throw new Error("Rigidité/conductivité réduite non positive.");
+  let u=Array(free.length).fill(0) as number[],r=[...rhs],iterations=0;
+  const initial=norm2(rhs),tol=Math.max(1e-28,1e-10*initial);
+  let residual=norm2(r);
+  if(residual>tol){
+    let z=r.map((x,i)=>x/diag[i]),p=[...z],rz=vecDot(r,z);
+    const maxIterations=Math.min(8000,Math.max(400,10*free.length));
+    for(let i=1;i<=maxIterations;i++){
+      const Ap=matVec(A,p),den=vecDot(p,Ap);
+      if(!Number.isFinite(den)||den<=0||!Number.isFinite(rz)||rz<=0)throw new Error("Solveur : matrice non définie positive ou conditionnement insuffisant.");
+      const alpha=rz/den;
+      u=u.map((x,j)=>x+alpha*p[j]);r=r.map((x,j)=>x-alpha*Ap[j]);iterations=i;
+      residual=norm2(r);
+      if(residual<=tol)break;
+      z=r.map((x,j)=>x/diag[j]);const next=vecDot(r,z),beta=next/rz;
+      p=z.map((x,j)=>x+beta*p[j]);rz=next;
+    }
+  }
+  const exactResidual=norm2(matVec(A,u).map((x,i)=>x-rhs[i]));
+  if(!Number.isFinite(exactResidual)||exactResidual>Math.max(1e-27,1e-8*initial)||u.some(x=>!Number.isFinite(x)))throw new Error("Solveur : convergence insuffisante. Revoir contraste des paramètres, dimensions ou maillage.");
+  const full=Array(nd).fill(0) as number[];
+  fixed.forEach((value,i)=>full[i]=value);free.forEach((g,i)=>full[g]=u[i]);
+  return {u:full,iterations,relative_residual:initial>0?exactResidual/initial:0,reactions:matVec(K,full).map((x,i)=>x-f[i])};
+}
+function calcFemPlaneStrain(r:AdvancedInput){
+  const width=num(r,"width",.1,1000),nx=intInput(r,"nx",4,30),layers=meshLayers(r,"elastic"),mesh=makeMesh(width,nx,layers);
+  const loadStart=num(r,"loadStart",0,width),loadEnd=num(r,"loadEnd",0,width),q=num(r,"pressure",0,1e6);
+  if(loadEnd<=loadStart)throw new Error("Intervalle de chargement invalide.");
+  const nd=2*mesh.nodes.length,K=sparseMatrix(nd),f=Array(nd).fill(0) as number[];
+  const materials=layers.map(l=>{
+    const E=l.p1*1000,nu=l.p2,mu=E/(2*(1+nu)),lambda=E*nu/((1+nu)*(1-2*nu));
+    return [[lambda+2*mu,lambda,0],[lambda,lambda+2*mu,0],[0,0,mu]];
+  });
+  const Bmat=(t:MeshTri)=>[[t.b[0],0,t.b[1],0,t.b[2],0],[0,t.c[0],0,t.c[1],0,t.c[2]],[t.c[0],t.b[0],t.c[1],t.b[1],t.c[2],t.b[2]]];
+  for(const t of mesh.tris){
+    const B=Bmat(t),D=materials[t.layer],DB=D.map(row=>Array.from({length:6},(_,j)=>row.reduce((s,v,k)=>s+v*B[k][j],0))),ids=t.ids.flatMap(i=>[2*i,2*i+1]);
+    for(let i=0;i<6;i++)for(let j=0;j<6;j++)addEntry(K,ids[i],ids[j],t.area*B.reduce((s,row,k)=>s+row[i]*DB[k][j],0));
+  }
+  // Exact integration of a constant traction on the intersection with each linear top edge.
+  for(let i=0;i<mesh.xs.length-1;i++){
+    const x0=mesh.xs[i],x1=mesh.xs[i+1],a=Math.max(x0,loadStart),b=Math.min(x1,loadEnd);
+    if(b<=a)continue;
+    const h=x1-x0,right=q*((b-x0)**2-(a-x0)**2)/(2*h);
+    f[2*i+1]+=q*(b-a)-right;f[2*(i+1)+1]+=right;
+  }
+  const fixed=new Map<number,number>();
+  mesh.nodes.forEach((p,i)=>{
+    if(Math.abs(p.x)<1e-9||Math.abs(p.x-width)<1e-9)fixed.set(2*i,0);
+    if(Math.abs(p.z-mesh.height)<1e-9){fixed.set(2*i,0);fixed.set(2*i+1,0);}
+  });
+  const sol=sparseDirichlet(K,f,fixed),u=sol.u;
+  const applied=q*(loadEnd-loadStart),reaction=mesh.nodes.reduce((s,p,i)=>s+(Math.abs(p.z-mesh.height)<1e-9?sol.reactions[2*i+1]:0),0),balance=applied+reaction;
+  if(Math.abs(balance)>1e-6*Math.max(1,Math.abs(applied)))throw new Error("Équilibre vertical global non satisfait.");
+  const nodes=mesh.nodes.map((p,i)=>({id:i,x_m:p.x,depth_m:p.z,ux_mm:round(u[2*i]*1000,8),uz_down_mm:round(u[2*i+1]*1000,8),displacement_mm:round(Math.hypot(u[2*i],u[2*i+1])*1000,8)}));
+  const triangles=mesh.tris.map(t=>{
+    const ue=t.ids.flatMap(i=>[u[2*i],u[2*i+1]]),strain=Bmat(t).map(row=>vecDot(row,ue)),stress=materials[t.layer].map(row=>vecDot(row,strain));
+    const avgZ=t.ids.reduce((s,i)=>s+u[2*i+1]*1000,0)/3;
+    return {node_ids:t.ids,layer:layers[t.layer].name,uz_down_mm:round(avgZ,8),delta_sigma_x_compression_kPa:round(-stress[0],7),delta_sigma_z_compression_kPa:round(-stress[1],7),delta_tau_xz_kPa:round(stress[2],7),epsilon_x:round(strain[0],10),epsilon_z:round(strain[1],10),gamma_xz:round(strain[2],10)};
+  });
+  const top=nodes.slice(0,mesh.xs.length);
+  return {...advanced("MEF 2D CST, déformation plane, élasticité isotrope linéaire multicouche","Contraintes additionnelles seulement. Compression positive dans les sorties normales, déplacement z positif vers le bas. Vérifier conditions limites, maillage, paramètres, linéarité et comparaison indépendante ; pas de loi plastique ni calcul de rupture.",{
+    width_m:width,height_m:mesh.height,node_count:nodes.length,triangle_count:triangles.length,solver_iterations:sol.iterations,relative_residual:sol.relative_residual,applied_vertical_load_kN_m:round(applied,8),bottom_vertical_reaction_kN_m:round(reaction,8),vertical_equilibrium_residual_kN_m:round(balance,8),maximum_surface_settlement_mm:round(Math.max(...top.map(p=>p.uz_down_mm)),8),maximum_nodal_displacement_mm:Math.max(...nodes.map(p=>p.displacement_mm)),load_start_m:loadStart,load_end_m:loadEnd,nodes,triangles,top_profile:top,qualification_status:"prototype élastique non qualifié"
+  }),calculation_scope:"Modèle numérique linéaire 2D ; revue indépendante requise"};
+}
+function calcFemSeepage(r:AdvancedInput){
+  const width=num(r,"width",.1,1000),nx=intInput(r,"nx",4,30),surface=num(r,"surfaceElevation",-10000,10000),layers=meshLayers(r,"hydraulic"),leftTop=num(r,"leftHeadTop",-20000,20000),leftBottom=num(r,"leftHeadBottom",-20000,20000),rightTop=num(r,"rightHeadTop",-20000,20000),rightBottom=num(r,"rightHeadBottom",-20000,20000);
+  const rawDrain=r.drainHead;
+  if(typeof rawDrain!=="string"&&typeof rawDrain!=="number")throw new Error("drainHead : valeur obligatoire (NA si absent).");
+  const drain=String(rawDrain).trim().toUpperCase()==="NA"?null:requiredNumber(rawDrain,"Charge du drain",-20000,20000);
+  const start=num(r,"drainStart",0,width),end=num(r,"drainEnd",0,width);
+  if(drain!==null&&(start<=1e-8*width||end>=width-1e-8*width||end<=start))throw new Error("Drain : intervalle intérieur strictement positif requis.");
+  const mesh=makeMesh(width,nx,layers,drain===null?[]:[start,end]),nd=mesh.nodes.length,K=sparseMatrix(nd),f=Array(nd).fill(0) as number[];
+  for(const t of mesh.tris){
+    const l=layers[t.layer];
+    for(let i=0;i<3;i++)for(let j=0;j<3;j++)addEntry(K,t.ids[i],t.ids[j],t.area*(l.p1*t.b[i]*t.b[j]+l.p2*t.c[i]*t.c[j]));
+  }
+  // A constant reference head reduces cancellation. Prescribed boundary flux is obtained from the residual.
+  const href=leftTop,fixed=new Map<number,number>(),boundaries=new Map<number,"left"|"right"|"drain">();
+  mesh.nodes.forEach((p,i)=>{
+    if(Math.abs(p.x)<1e-9){fixed.set(i,leftTop+(leftBottom-leftTop)*p.z/mesh.height-href);boundaries.set(i,"left");}
+    else if(Math.abs(p.x-width)<1e-9){fixed.set(i,rightTop+(rightBottom-rightTop)*p.z/mesh.height-href);boundaries.set(i,"right");}
+    else if(drain!==null&&p.z===0&&p.x>=start-1e-9&&p.x<=end+1e-9){fixed.set(i,drain-href);boundaries.set(i,"drain");}
+  });
+  const sol=sparseDirichlet(K,f,fixed),h=sol.u,nodes=mesh.nodes.map((p,i)=>{
+    const head=href+h[i],elevation=surface-p.z,pressure=GW*(head-elevation);
+    return {id:i,x_m:p.x,depth_m:p.z,elevation_m:elevation,head_m:round(head,8),pore_pressure_kPa:round(pressure,7)};
+  });
+  const triangles=mesh.tris.map(t=>{
+    const values=t.ids.map(i=>h[i]),gx=vecDot(t.b,values),gz=vecDot(t.c,values),l=layers[t.layer],qx=-l.p1*gx,qz=-l.p2*gz;
+    return {node_ids:t.ids,layer:l.name,head_m:round(t.ids.reduce((s,i)=>s+href+h[i],0)/3,8),pore_pressure_kPa:round(t.ids.reduce((s,i)=>s+GW*(href+h[i]-(surface-mesh.nodes[i].z)),0)/3,7),gradient_norm:round(Math.hypot(gx,gz),9),darcy_qx_m_s:qx,darcy_qz_down_m_s:qz,darcy_flux_norm_m_s:Math.hypot(qx,qz)};
+  });
+  const flux={left:0,right:0,drain:0},magnitudes={left:0,right:0,drain:0};
+  boundaries.forEach((b,i)=>{flux[b]-=sol.reactions[i];magnitudes[b]+=Math.abs(sol.reactions[i]);});
+  const balance=flux.left+flux.right+flux.drain,scale=Math.max(1e-20,magnitudes.left+magnitudes.right+magnitudes.drain);
+  if(Math.abs(balance)>Math.max(1e-19,1e-6*scale))throw new Error("Bilan de flux non satisfait.");
+  const negative=nodes.filter(p=>p.pore_pressure_kPa< -1e-6).length;
+  return {...advanced("MEF 2D CST, Darcy saturé permanent, anisotropie kx/kz par couche","Flux sortants positifs, z vers le bas. Charge et pression ne sont pas équivalentes. Les zones de pression négative ne sont pas un calcul de nappe libre. Contrôler limites et sensibilité au maillage ; aucun seuil automatique de renard ou boulance.",{
+    width_m:width,height_m:mesh.height,node_count:nodes.length,triangle_count:triangles.length,solver_iterations:sol.iterations,relative_residual:sol.relative_residual,maximum_gradient:Math.max(...triangles.map(t=>t.gradient_norm)),negative_pressure_node_count:negative,saturated_assumption_warning:negative>0?"Pression négative : saturation à justifier ou autre modèle requis.":null,minimum_pore_pressure_kPa:Math.min(...nodes.map(p=>p.pore_pressure_kPa)),maximum_pore_pressure_kPa:Math.max(...nodes.map(p=>p.pore_pressure_kPa)),left_outflow_m3_s_per_m:flux.left,right_outflow_m3_s_per_m:flux.right,drain_outflow_m3_s_per_m:flux.drain,flux_balance_m3_s_per_m:balance,relative_flux_balance:Math.abs(balance)/scale,drain_enabled:drain!==null,nodes,triangles,qualification_status:"prototype hydraulique non qualifié"
+  }),calculation_scope:"Modèle numérique saturé permanent 2D ; revue indépendante requise"};
+}
+type GeoPoint={x:number;y:number};
+function convexHull(points:GeoPoint[]):GeoPoint[]{
+  const p=[...points].sort((a,b)=>a.x-b.x||a.y-b.y);
+  const cross=(a:GeoPoint,b:GeoPoint,c:GeoPoint)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+  const half=(v:GeoPoint[])=>{const h:GeoPoint[]=[];for(const a of v){while(h.length>=2&&cross(h[h.length-2],h[h.length-1],a)<=1e-12)h.pop();h.push(a);}return h;};
+  return [...half(p).slice(0,-1),...half([...p].reverse()).slice(0,-1)];
+}
+function calcGeoHorizons(r:AdvancedInput){
+  if(typeof r.contacts!=="string"||!r.contacts.trim())throw new Error("Contacts : liste obligatoire.");
+  const names=r.contacts.split(";").map(s=>s.trim());
+  if(names.length<2||names.length>8||names.some(s=>!s||s.length>100)||new Set(names).size!==names.length)throw new Error("Deux à huit contacts distincts, du haut vers le bas.");
+  const holes=inputRows(r,"boreholes",3+names.length).map(([name,x,y,...z])=>({name,x:requiredNumber(x,"x",-1e7,1e7),y:requiredNumber(y,"y",-1e7,1e7),z:z.map(v=>requiredNumber(v,"Altitude",-10000,10000))}));
+  if(holes.length<3||holes.length>100||new Set(holes.map(h=>h.name)).size!==holes.length||new Set(holes.map(h=>h.x+";"+h.y)).size!==holes.length||holes.some(h=>h.z.some((v,i)=>i>0&&v>=h.z[i-1])))throw new Error("Sondages : 3 à 100 positions et identifiants distincts ; contacts strictement décroissants dans chaque sondage.");
+  const grid=intInput(r,"grid",8,35),power=num(r,"power",1,4),xmin=Math.min(...holes.map(h=>h.x)),xmax=Math.max(...holes.map(h=>h.x)),ymin=Math.min(...holes.map(h=>h.y)),ymax=Math.max(...holes.map(h=>h.y)),scale=Math.max(xmax-xmin,ymax-ymin);
+  if(scale<.001||Math.min(xmax-xmin,ymax-ymin)<1e-5*scale)throw new Error("Implantations non surfaciques ou presque colinéaires.");
+  const local=holes.map(h=>({...h,x:(h.x-xmin)/scale,y:(h.y-ymin)/scale})),hull=convexHull(local);
+  if(hull.length<3)throw new Error("Sondages colinéaires : interpolation surfacique impossible.");
+  const polygonArea=Math.abs(hull.reduce((s,a,i)=>{const b=hull[(i+1)%hull.length];return s+a.x*b.y-b.x*a.y;},0))/2;
+  if(polygonArea<1e-8)throw new Error("Enveloppe convexe insuffisante.");
+  const inside=(p:GeoPoint)=>hull.every((a,i)=>{const b=hull[(i+1)%hull.length];return (b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x)>=-1e-10;});
+  function interpolate(x:number,y:number,list:typeof local){
+    const d=list.map(h=>Math.hypot(h.x-x,h.y-y)),min=Math.min(...d),ix=d.indexOf(min);
+    if(min<1e-12)return {z:[...list[ix].z],distance:0};
+    // Relative weights prevent overflow near a borehole.
+    const weights=d.map(v=>(min/v)**power),sum=weights.reduce((s,v)=>s+v,0);
+    return {z:names.map((_,j)=>list.reduce((s,h,i)=>s+weights[i]*h.z[j],0)/sum),distance:min*scale};
+  }
+  const cells=Array.from({length:grid*grid},(_,i)=>{
+    const ix=i%grid,iy=Math.floor(i/grid),x=(xmax-xmin)*ix/(grid-1)/scale,y=(ymax-ymin)*iy/(grid-1)/scale,valid=inside({x,y});
+    const p=valid?interpolate(x,y,local):null;
+    return {ix,iy,x_m:xmin+x*scale,y_m:ymin+y*scale,inside:valid,elevations_m:p?p.z.map(z=>round(z,8)):null,nearest_borehole_m:p?round(p.distance,6):null};
+  });
+  const crossValidation=local.map((p,i)=>{
+    const predicted=interpolate(p.x,p.y,local.filter((_,j)=>i!==j)).z;
+    return {name:p.name,errors_m:predicted.map((v,j)=>round(v-p.z[j],8))};
+  });
+  const contacts=names.map((name,i)=>({name,loo_rmse_m:round(Math.sqrt(crossValidation.reduce((s,h)=>s+h.errors_m[i]**2,0)/holes.length),6),loo_max_abs_error_m:round(Math.max(...crossValidation.map(h=>Math.abs(h.errors_m[i]))),6)}));
+  return {...advanced("IDW sur contacts homologues, enveloppe convexe, contrôle croisé leave-one-out","Surfaces interpolées, non observées hors sondages. Les contrôles croisés comprennent les points périphériques et ne constituent pas une estimation probabiliste. Aucun calcul mécanique ou modèle volumique 3D.",{grid_size:grid,borehole_count:holes.length,valid_grid_point_count:cells.filter(p=>p.inside).length,excluded_grid_point_count:cells.filter(p=>!p.inside).length,xmin,xmax,ymin,ymax,contacts,boreholes:holes,hull:hull.map(p=>({x_m:xmin+p.x*scale,y_m:ymin+p.y*scale})),cells,cross_validation:crossValidation,interpolation_power:power,extrapolation_performed:false}),calculation_scope:"Modélisation interprétative 2,5D ; revue géologique requise"};
+}
+const rgaThemes=["SOL","FONDATIONS","DESORDRES","CHRONOLOGIE","EAU","VEGETATION","STRUCTURE","HISTORIQUE"];
+const rgaKinds=["FAIT","MESURE","DOCUMENT","HYPOTHESE","INTERPRETATION","INCONNU","A_VERIFIER"];
+const rgaPositions=["APPUI","CONTRADICTION","NEUTRE","INCONNU"];
+const rgaRoles=["DETERMINANTE","AGGRAVANTE","CONCURRENTE","NON_CLASSEE"];
+function calcRgaExpert(r:AdvancedInput){
+  const hypotheses=inputRows(r,"hypotheses",3).map(([id,title,role])=>({id,title,role_proposed_by_user:role.toUpperCase()}));
+  if(hypotheses.length<2||hypotheses.length>20||new Set(hypotheses.map(h=>h.id)).size!==hypotheses.length||hypotheses.some(h=>!rgaRoles.includes(h.role_proposed_by_user)))throw new Error("Hypothèses : au moins deux mécanismes distincts, rôles déclarés valides (20 maximum).");
+  const evidence=inputRows(r,"evidence",6).map(([id,theme,kind,position,source,statement],i)=>{
+    const t=theme.toUpperCase(),k=kind.toUpperCase(),p=position.toUpperCase();
+    if(!hypotheses.some(h=>h.id===id)||!rgaThemes.includes(t)||!rgaKinds.includes(k)||!rgaPositions.includes(p))throw new Error("Élément "+(i+1)+" : hypothèse, thème, nature ou position invalide.");
+    const hasSource=!["NON_FOURNI","NA","INCONNU"].includes(source.trim().toUpperCase()),documented=["FAIT","MESURE","DOCUMENT"].includes(k)&&hasSource;
+    if(["FAIT","MESURE","DOCUMENT","INTERPRETATION"].includes(k)&&!hasSource)throw new Error("Élément "+(i+1)+" : préciser la provenance.");
+    if(["INCONNU","A_VERIFIER"].includes(k)&&!["NEUTRE","INCONNU"].includes(p))throw new Error("Élément "+(i+1)+" : un inconnu ne peut être déclaré preuve d'appui ou contradiction.");
+    return {id:i+1,hypothesis_id:id,theme:t,nature:k,position_declared_by_user:p,source,statement,documented_observation:documented};
+  });
+  const summaries=hypotheses.map(h=>{
+    const rows=evidence.filter(e=>e.hypothesis_id===h.id),documented=rows.filter(e=>e.documented_observation);
+    return {...h,record_count:rows.length,documented_observation_count:documented.length,support_declared_ids:rows.filter(e=>e.position_declared_by_user==="APPUI").map(e=>e.id),contradiction_declared_ids:rows.filter(e=>e.position_declared_by_user==="CONTRADICTION").map(e=>e.id),documented_themes:rgaThemes.filter(t=>documented.some(e=>e.theme===t)),themes_without_documented_observation:rgaThemes.filter(t=>!documented.some(e=>e.theme===t)),open_verification_ids:rows.filter(e=>["INCONNU","A_VERIFIER","HYPOTHESE","INTERPRETATION"].includes(e.nature)||e.position_declared_by_user==="INCONNU").map(e=>e.id)};
+  });
+  return {method:"Matrice contradictoire structurée par l'expert",calculation_scope:"Registre d'aide à l'expertise, sans score causal",engineering_note:"Les positions et rôles sont déclarés par le rédacteur, pas constatés ou vérifiés par le logiciel. Aucun décompte ne mesure la force probante ; distinguer faits, mesures, documents, interprétations, inconnus et hypothèses. Examiner chronologie, mécanismes concurrents et besoins de suivi hydrique/saisonnier selon le dossier avant toute conclusion.",hypothesis_count:hypotheses.length,evidence_count:evidence.length,hypotheses:summaries,evidence,causal_conclusion_generated:false,expert_review_required:true};
+}
+const rsoCriteria=["GEOTECH","STRUCTURE","TRANSFERT_CHARGES","DEPLACEMENTS","EXECUTION","VERINAGE","EAU","SUIVI"];
+const rsoStatuses=["JUSTIFIE","A_VERIFIER","INSUFFISANT","NON_APPLICABLE"];
+function calcRsoExpert(r:AdvancedInput){
+  const variants=inputRows(r,"variants",4).map(([id,title,contingency,days])=>({id,title,contingency_pct:requiredNumber(contingency,"Aléas (%)",0,100),declared_duration_days:requiredNumber(days,"Durée",0,10000)}));
+  if(variants.length<2||variants.length>20||new Set(variants.map(v=>v.id)).size!==variants.length)throw new Error("Variantes : 2 à 20 identifiants distincts.");
+  const known=(id:string)=>variants.some(v=>v.id===id);
+  const items=inputRows(r,"items",5).map(([id,title,qty,unit,price],i)=>{
+    if(!known(id))throw new Error("Poste "+(i+1)+" : variante inconnue.");
+    const quantity=requiredNumber(qty,"Quantité",0,1e9,true),unitPrice=requiredNumber(price,"Prix unitaire HT",0,1e9);
+    return {variant_id:id,title,quantity,unit,unit_price_eur_ht:unitPrice,total_eur_ht:round(quantity*unitPrice,2),price_missing_or_zero:unitPrice===0};
+  });
+  const checks=inputRows(r,"checks",4).map(([id,criterion,status,justification],i)=>{
+    const c=criterion.toUpperCase(),s=status.toUpperCase();
+    if(!known(id)||!rsoCriteria.includes(c)||!rsoStatuses.includes(s))throw new Error("Contrôle "+(i+1)+" : variante, critère ou statut invalide.");
+    if(["JUSTIFIE","NON_APPLICABLE"].includes(s)&&["NA","NON_FOURNI","INCONNU"].includes(justification.toUpperCase()))throw new Error("Contrôle "+(i+1)+" : justification explicite requise.");
+    return {variant_id:id,criterion:c,status_declared:s,justification};
+  });
+  if(new Set(checks.map(c=>c.variant_id+";"+c.criterion)).size!==checks.length)throw new Error("Contrôle en double pour une variante.");
+  const summaries=variants.map(v=>{
+    const own=items.filter(i=>i.variant_id===v.id),ownChecks=checks.filter(c=>c.variant_id===v.id),missing=rsoCriteria.filter(c=>!ownChecks.some(x=>x.criterion===c)),open=ownChecks.filter(x=>x.status_declared==="A_VERIFIER"||x.status_declared==="INSUFFISANT").map(x=>x.criterion);
+    const base=own.reduce((s,x)=>s+x.total_eur_ht,0),provision=round(base*v.contingency_pct/100,2),complete=own.length>0&&own.every(i=>!i.price_missing_or_zero);
+    return {...v,base_entered_eur_ht:round(base,2),contingency_entered_eur_ht:provision,total_entered_eur_ht:round(base+provision,2),cost_register_complete:complete,zero_price_item_count:own.filter(i=>i.price_missing_or_zero).length,item_count:own.length,missing_check_criteria:missing,open_check_criteria:open,declared_insufficient_criteria:ownChecks.filter(x=>x.status_declared==="INSUFFISANT").map(x=>x.criterion),all_listed_checks_documented:missing.length===0&&open.length===0,items:own,checks:ownChecks};
+  });
+  return {method:"Quantités × prix unitaires HT, provision déclarée et registre de contrôles",calculation_scope:"Comparaison descriptive de variantes ; pas de classement automatique",engineering_note:"Les coûts ne portent que sur les postes saisis, sans garantie d'exhaustivité, et les prix zéro sont signalés. Les statuts sont déclarés par l'ingénieur. Le registre ne démontre ni stabilité, ni faisabilité, ni pertinence d'une reprise ; transfert de charges, vérinage lorsque nécessaire et contrôles d'exécution doivent être justifiés.",variant_count:variants.length,variants:summaries,automatic_recommendation_generated:false,expert_review_required:true};
 }

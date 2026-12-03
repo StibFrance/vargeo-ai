@@ -1172,6 +1172,246 @@ export const MODULES: ModuleDefinition[] = [
       }
     ],
     "caution": "PRÉ-DIMENSIONNEMENT — CPT sans u2 : qc utilisé comme approximation non corrigée de qt, Bq indisponible. Ic calculé avec Qt (n=1), non avec Qtn à exposant variable. Pas de classement lithologique automatique, corrélation automatique c'/φ'/Em, liquéfaction, diagnostic RGA ou portance normative. Contrôler saturation, zéro, étalonnage et contraintes fournies."
+  },
+  {
+    "code": "M30",
+    "slug": "fem-plane-strain",
+    "title": "FEM 2D",
+    "short": "Éléments finis 2D — massif élastique",
+    "description": "Maillage triangulaire multicouche en déformation plane, charge verticale de surface, déplacements, incréments de contraintes et réactions.",
+    "standards": [
+      "EN 1997-1",
+      "EN 1997-2"
+    ],
+    "fields": [
+      {
+        "name": "width",
+        "label": "Largeur du domaine (m)",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 20
+      },
+      {
+        "name": "nx",
+        "label": "Divisions horizontales (4–30)",
+        "type": "number",
+        "defaultValue": 20
+      },
+      {
+        "name": "layers",
+        "label": "Couche; épaisseur (m); E de Young (MPa); ν; divisions verticales",
+        "type": "textarea",
+        "defaultValue": "Limon;4;15;0.3;8\nMarne;6;45;0.28;12"
+      },
+      {
+        "name": "loadStart",
+        "label": "Abscisse de début de la charge",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 8
+      },
+      {
+        "name": "loadEnd",
+        "label": "Abscisse de fin de la charge",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 12
+      },
+      {
+        "name": "pressure",
+        "label": "Charge verticale uniforme additionnelle",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 150
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Modèle rectangulaire en déformation plane, petites déformations, élasticité linéaire isotrope, interfaces parfaitement liées, base bloquée et côtés à rouleaux. Incréments dus à la surcharge, sans gravité initiale, plasticité, rupture, consolidation, fondation rigide ni phasage. Contrôler influence des limites, maillage et paramètres E/ν indépendamment."
+  },
+  {
+    "code": "M31",
+    "slug": "fem-seepage",
+    "title": "FEM HYDRO",
+    "short": "Éléments finis 2D — écoulement saturé",
+    "description": "Écoulement permanent de Darcy en coupe multicouche anisotrope, charges hydrauliques latérales, drain de surface optionnel, flux et pressions interstitielles.",
+    "standards": [
+      "EN 1997-1",
+      "EN 1997-2"
+    ],
+    "fields": [
+      {
+        "name": "width",
+        "label": "Largeur du domaine",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 20
+      },
+      {
+        "name": "surfaceElevation",
+        "label": "Altitude de surface dans le référentiel local",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 100
+      },
+      {
+        "name": "nx",
+        "label": "Divisions horizontales (4–30)",
+        "type": "number",
+        "defaultValue": 20
+      },
+      {
+        "name": "layers",
+        "label": "Couche; épaisseur (m); kx (m/s); kz (m/s); divisions verticales",
+        "type": "textarea",
+        "defaultValue": "Sable;4;0.0001;0.00005;8\nMarne;6;0.000001;0.000001;12"
+      },
+      {
+        "name": "leftHeadTop",
+        "label": "Charge hydraulique gauche en haut",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 104
+      },
+      {
+        "name": "leftHeadBottom",
+        "label": "Charge hydraulique gauche en bas",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 104
+      },
+      {
+        "name": "rightHeadTop",
+        "label": "Charge hydraulique droite en haut",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 101
+      },
+      {
+        "name": "rightHeadBottom",
+        "label": "Charge hydraulique droite en bas",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 101
+      },
+      {
+        "name": "drainHead",
+        "label": "Charge hydraulique du drain en surface ou NA",
+        "type": "text",
+        "unit": "m / NA",
+        "defaultValue": "NA"
+      },
+      {
+        "name": "drainStart",
+        "label": "Abscisse de début du drain si activé",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 8
+      },
+      {
+        "name": "drainEnd",
+        "label": "Abscisse de fin du drain si activé",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 12
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Écoulement saturé permanent 2D, kx/kz constants par couche, charges prescrites à gauche/droite et sur drain facultatif, limites haute/basse sinon imperméables. Pas de surface libre, désaturation, recharge, consolidation, pompage transitoire, érosion interne ni couplage mécanique. Une pression négative signale que l'hypothèse saturée est à revoir."
+  },
+  {
+    "code": "M32",
+    "slug": "geo-horizons",
+    "title": "GEO 3D",
+    "short": "Surfaces géologiques interpolées 2,5D",
+    "description": "Interpolation IDW de contacts homologues entre sondages, carte altimétrique, projection axonométrique et coupe, avec indicateurs de distance et de contrôle croisé.",
+    "standards": [
+      "NF P 94-500",
+      "EN 1997-2"
+    ],
+    "fields": [
+      {
+        "name": "contacts",
+        "label": "Contacts du haut vers le bas, séparés par des points-virgules",
+        "type": "text",
+        "defaultValue": "Terrain naturel;Toit marne;Toit calcaire"
+      },
+      {
+        "name": "boreholes",
+        "label": "Sondage; x (m); y (m); altitudes de tous les contacts (m)",
+        "type": "textarea",
+        "defaultValue": "SP1;0;0;100;96;90\nSP2;20;0;102;98;91\nSP3;20;15;101;95;88\nSP4;0;15;99;94;89"
+      },
+      {
+        "name": "grid",
+        "label": "Points par axe (8–35)",
+        "type": "number",
+        "defaultValue": 20
+      },
+      {
+        "name": "power",
+        "label": "Puissance de pondération inverse des distances (1–4)",
+        "type": "number",
+        "defaultValue": 2
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Interpolation descriptive à l'intérieur de l'enveloppe convexe, en coordonnées locales métriques et altitudes dans un même référentiel. Tous les sondages doivent contenir les mêmes contacts homologues, ordonnés. Ni faille, biseau, pincement, volumétrie complexe, modèle géologique validé ni vraie simulation 3D. Distance et contrôle croisé ne sont pas des intervalles de confiance."
+  },
+  {
+    "code": "M33",
+    "slug": "rga-expert",
+    "title": "RGA EXPERT",
+    "short": "Expertise RGA — matrice contradictoire",
+    "description": "Registre d'hypothèses et d'éléments de preuve avec provenance, thème, nature et position déclarée par l'expert, identification des contradictions et des données manquantes.",
+    "standards": [
+      "NF P 94-500",
+      "EN 1997-2"
+    ],
+    "fields": [
+      {
+        "name": "hypotheses",
+        "label": "ID; mécanisme envisagé; rôle proposé (DETERMINANTE / AGGRAVANTE / CONCURRENTE / NON_CLASSEE)",
+        "type": "textarea",
+        "defaultValue": "H1;Retrait-gonflement;NON_CLASSEE\nH2;Défaut de collecte des eaux;CONCURRENTE\nH3;Défaut structurel;CONCURRENTE"
+      },
+      {
+        "name": "evidence",
+        "label": "ID hypothèse; thème; nature; position; source; constat (voir aide ci-dessous)",
+        "type": "textarea",
+        "defaultValue": "H1;SOL;A_VERIFIER;INCONNU;NON_FOURNI;Caractérisation des argiles à documenter\nH1;CHRONOLOGIE;A_VERIFIER;INCONNU;NON_FOURNI;Historique des désordres à établir\nH2;EAU;A_VERIFIER;INCONNU;NON_FOURNI;Réseaux et eaux à contrôler\nH3;STRUCTURE;A_VERIFIER;INCONNU;NON_FOURNI;Analyse structurelle à obtenir"
+      }
+    ],
+    "caution": "AIDE À L'EXPERTISE — Thèmes : SOL, FONDATIONS, DESORDRES, CHRONOLOGIE, EAU, VEGETATION, STRUCTURE, HISTORIQUE. Natures : FAIT, MESURE, DOCUMENT, HYPOTHESE, INTERPRETATION, INCONNU, A_VERIFIER. Positions : APPUI, CONTRADICTION, NEUTRE, INCONNU. Source précise obligatoire pour les éléments documentés. Les lignes sont des exemples à remplacer. Aucun score causal, aucune attribution automatique de cause déterminante ou aggravante ; positions saisies à contrôler contradictoirement."
+  },
+  {
+    "code": "M34",
+    "slug": "rso-expert",
+    "title": "RSO EXPERT",
+    "short": "Reprise en sous-œuvre — variantes et contrôles",
+    "description": "Comparaison de variantes par quantités, prix unitaires, provision et délais déclarés, registre des vérifications géotechniques et structurelles et conditions de préparation.",
+    "standards": [
+      "NF P 94-500",
+      "NF P 94-262",
+      "NF EN 14199"
+    ],
+    "fields": [
+      {
+        "name": "variants",
+        "label": "ID; désignation; provision aléas (%) ; durée estimée (jours)",
+        "type": "textarea",
+        "defaultValue": "V1;Micropieux et longrines;15;45\nV2;Démolition et reconstruction;20;120"
+      },
+      {
+        "name": "items",
+        "label": "ID variante; poste; quantité; unité; prix unitaire HT (EUR)",
+        "type": "textarea",
+        "defaultValue": "V1;Micropieux;120;ml;180\nV1;Longrines;30;ml;500\nV2;Travaux à chiffrer;1;forfait;0"
+      },
+      {
+        "name": "checks",
+        "label": "ID variante; critère; statut; justification ou action à conduire",
+        "type": "textarea",
+        "defaultValue": "V1;GEOTECH;A_VERIFIER;Dimensionnement G2 PRO à établir\nV1;VERINAGE;A_VERIFIER;Protocole de transfert et vérinage à définir\nV2;STRUCTURE;A_VERIFIER;Étude de conception à établir"
+      }
+    ],
+    "caution": "AIDE À L'EXPERTISE — Critères : GEOTECH, STRUCTURE, TRANSFERT_CHARGES, DEPLACEMENTS, EXECUTION, VERINAGE, EAU, SUIVI. Statuts : JUSTIFIE, A_VERIFIER, INSUFFISANT, NON_APPLICABLE. Justification obligatoire. Montants exemples fictifs, prix zéro à compléter : aucun choix automatique de solution, aucune validation de faisabilité ni dimensionnement de travaux. Registre non exhaustif à adapter au dossier."
   }
 ] as ModuleDefinition[]
 ];
