@@ -85,3 +85,16 @@ M24–M29 : version 2.2.0-pre. Aucun solveur MEF 2D du massif à ce stade. Tous 
 | M34 RSO EXPERT | Comparaison des coûts saisis, délais et contrôles déclarés | Dimensionnement intégré des variantes, calculs de transfert/vérinage, chiffrage complet, validation d'ingénieur |
 
 M30–M34 : version 2.3.0-pre. Les modules M30 et M31 introduisent une formulation MEF 2D élémentaire ; il ne s'agit pas d'une suite MEF géotechnique générale. Le logiciel n'attribue aucune causalité et ne recommande aucune variante RSO automatiquement.
+
+## Cinquième extension (M35–M40)
+
+| Code | Ajout | Écart résiduel |
+|---|---|---|
+| M35 MENARD PRO | Tassements Ménard Ec/Ed, portance nette à paramètres prescrits | Modules équivalents et facteurs normatifs automatisés, tassements différentiels, vérifications complètes |
+| M36 SISMIQUE | Bloc plan pseudo-statique, scénarios de kv | Spectre et accélérations réglementaires, liquéfaction, stabilité multicouche/surfaces critiques, déplacement |
+| M37 TUNNEL PRO | Kirsch axisymétrique, fermeture élastique, profils radiaux | Revêtement, convergence-confinement non linéaire, excavation et phasage, géométrie libre |
+| M38 TERRASSEMENT | Cubatures exactes du modèle triangulé sur grille complète, réemploi indicatif | TIN libre, talus générés, SIG/BIM, décapage, contraintes de réemploi |
+| M39 GTR PRO | Identification de nature candidate GTR 2023 (F/I/S/G/VC) | Confirmation édition 2024, état hydrique, matériaux hors périmètre, prescriptions, essais complémentaires |
+| M40 VARIANTE PRO | Coût global et comparaison Pareto à notes déclarées | Dimensionnement intégré, données de coûts réels, décision technique indépendante |
+
+M35–M40 : version 2.4.0-pre, en pré-dimensionnement ou aide à la décision. Pas de déclaration d'équivalence à GEO5. La plasticité, le phasage et la consolidation couplée sont encore absents.

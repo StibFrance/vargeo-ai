@@ -74,6 +74,12 @@ export function calculateModule(slug: string, raw: Record<string, unknown>) {
     case "geo-horizons": return calcGeoHorizons(raw);
     case "rga-expert": return calcRgaExpert(raw);
     case "rso-expert": return calcRsoExpert(raw);
+    case "menard-pro": return calcMenardPro(raw);
+    case "seismic-block": return calcSeismicBlock(raw);
+    case "tunnel-elastic": return calcTunnelElastic(raw);
+    case "earthworks-grid": return calcEarthworksGrid(raw);
+    case "gtr-pro": return calcGtrPro(raw);
+    case "variant-pro": return calcVariantPro(raw);
     default: throw new Error("Module inconnu");
   }
 }
@@ -854,4 +860,144 @@ function calcRsoExpert(r:AdvancedInput){
     return {...v,base_entered_eur_ht:round(base,2),contingency_entered_eur_ht:provision,total_entered_eur_ht:round(base+provision,2),cost_register_complete:complete,zero_price_item_count:own.filter(i=>i.price_missing_or_zero).length,item_count:own.length,missing_check_criteria:missing,open_check_criteria:open,declared_insufficient_criteria:ownChecks.filter(x=>x.status_declared==="INSUFFISANT").map(x=>x.criterion),all_listed_checks_documented:missing.length===0&&open.length===0,items:own,checks:ownChecks};
   });
   return {method:"Quantités × prix unitaires HT, provision déclarée et registre de contrôles",calculation_scope:"Comparaison descriptive de variantes ; pas de classement automatique",engineering_note:"Les coûts ne portent que sur les postes saisis, sans garantie d'exhaustivité, et les prix zéro sont signalés. Les statuts sont déclarés par l'ingénieur. Le registre ne démontre ni stabilité, ni faisabilité, ni pertinence d'une reprise ; transfert de charges, vérinage lorsque nécessaire et contrôles d'exécution doivent être justifiés.",variant_count:variants.length,variants:summaries,automatic_recommendation_generated:false,expert_review_required:true};
+}
+
+/* M35–M40 : méthodes analytiques, cubatures et aide à la décision.
+   Paramètres de projet à justifier indépendamment. */
+function optionalNumeric(v:unknown,label:string,min:number,max:number,strictMin=false):number|null{
+  if(typeof v==="string"&&v.trim().toUpperCase()==="NA")return null;
+  return requiredNumber(v,label,min,max,strictMin);
+}
+function calcMenardPro(r:AdvancedInput){
+  const B=num(r,"B",.05,100),q=num(r,"qService",0,1e6),sigma=num(r,"sigma0",0,1e6),Ec=num(r,"Ec",.001,1e6),Ed=num(r,"Ed",.001,1e6),ac=num(r,"alphaC",0,1,true),ad=num(r,"alphaD",0,1,true),lc=num(r,"lambdaC",0,20,true),ld=num(r,"lambdaD",0,20,true),ple=num(r,"ple",0,100,true),kp=num(r,"kp",0,20,true),factor=num(r,"factor",1,100),qEd=num(r,"qnetEd",0,1e6),sLim=num(r,"settlementLimit",0,10000,true);
+  const net=q-sigma;if(net<=0)throw new Error("Contrainte de service nette non positive : méthode de tassement non applicable.");
+  const B0=.6,sc=ac*net*lc*B/(9*Ec*1000),sd=2*net*B0/(9*Ed*1000)*(ld*B/B0)**ad,s=(sc+sd)*1000,R=ple*1000*kp/factor;
+  return advanced("Relations Ménard de tassement volumique et déviatorique ; contrôle net de portance avec paramètres prescrits","Ec, Ed, alpha, lambda, pl* équivalente, kp et diviseur ne sont pas déduits automatiquement. Référentiel et combinaisons à justifier. Le contrôle algébrique de portance ne constitue pas un calcul NF P 94-261 complet.",{
+    reference_width_m:B0,service_net_pressure_kPa:net,volumetric_settlement_mm:round(sc*1000,6),deviatoric_settlement_mm:round(sd*1000,6),total_settlement_mm:round(s,6),settlement_comparison_mm:sLim,settlement_ratio:ratio(s,sLim),indicative_net_resistance_kPa:round(R,6),net_design_action_kPa:qEd,bearing_utilization:ratio(qEd,R),settlement_exceeds_comparison:s>sLim,bearing_action_exceeds_indicative_resistance:qEd>R,full_normative_check_completed:false
+  });
+}
+function calcSeismicBlock(r:AdvancedInput){
+  const W=num(r,"W",0,1e9,true),a=rad(num(r,"dip",0,89,true)),phi=rad(num(r,"phi",0,60)),c=num(r,"c",0,1e6),L=num(r,"length",0,1e6,true),U=num(r,"U",0,1e9),kh=num(r,"kh",0,2),kv=num(r,"kv",-.99,.99);
+  const state=(h:number,v:number)=>{
+    const normal=W*(1-v)*Math.cos(a)-h*W*Math.sin(a)-U,drive=W*(1-v)*Math.sin(a)+h*W*Math.cos(a);
+    if(normal<=0||drive<=0)return {effective_normal_kN_m:round(normal,6),driving_kN_m:round(drive,6),resistance_kN_m:null,factor_of_safety:null,contact_valid:false};
+    const resistance=c*L+normal*Math.tan(phi);
+    return {effective_normal_kN_m:round(normal,6),driving_kN_m:round(drive,6),resistance_kN_m:round(resistance,6),factor_of_safety:ratio(resistance,drive),contact_valid:true};
+  };
+  return advanced("Équilibre plan Mohr-Coulomb sous forces pseudo-statiques prescrites","kh agit vers l'aval ; kv positif réduit le poids apparent. Contact effectif non positif : modèle invalide, aucun facteur de sécurité calculé. Aucun seuil réglementaire, liquéfaction, déplacement ou stabilité globale.",{kh,kv,static:state(0,0),pseudo_static:state(kh,kv),opposite_vertical_scenario:state(kh,-kv),global_stability_checked:false});
+}
+function calcTunnelElastic(r:AdvancedInput){
+  const R=num(r,"radius",.01,1000),E=num(r,"E",.001,1e6)*1000,nu=num(r,"nu",0,.49),p0=num(r,"p0",0,1e6),pi=num(r,"pi",0,1e6),rmax=num(r,"rMax",1,100,true),G=E/(2*(1+nu)),dp=p0-pi;
+  const profile=Array.from({length:61},(_,i)=>{
+    const x=R*(1+(rmax-1)*i/60),delta=dp*(R/x)**2,u=dp*R*R/(2*G*x)*1000;
+    return {radius_m:round(x,7),r_over_R:round(x/R,7),sigma_r_compression_kPa:round(p0-delta,6),sigma_theta_compression_kPa:round(p0+delta,6),radial_closure_mm:round(u,7)};
+  });
+  const closure=dp*R/(2*G)*1000;
+  return advanced("Solution de Kirsch axisymétrique élastique ; déplacement incrémental radial","Compression positive ; fermeture radiale positive, ouverture négative. Pression interne imposée, pas de calcul de revêtement ou convergence-confinement non linéaire.",{
+    shear_modulus_MPa:round(G/1000,7),wall_radial_stress_kPa:round(pi,7),wall_hoop_stress_kPa:round(2*p0-pi,7),radial_closure_at_wall_mm:round(closure,7),diametral_closure_mm:round(2*closure,7),radial_closure_over_radius_pct:round(closure/(R*1000)*100,7),small_strain_screen_warning:Math.abs(closure)/(R*1000)>.01,wall_tensile_hoop_warning:2*p0-pi<0,profile,lining_design_completed:false
+  });
+}
+type EarthVertex={x:number;y:number;d:number};
+function clippedPositiveVolume(tri:EarthVertex[]):number{
+  const poly:EarthVertex[]=[];
+  for(let i=0;i<tri.length;i++){
+    const a=tri[i],b=tri[(i+1)%tri.length],ia=a.d>=0,ib=b.d>=0;
+    if(ia)poly.push(a);
+    if(ia!==ib){const t=a.d/(a.d-b.d);poly.push({x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y),d:0});}
+  }
+  let v=0;
+  for(let i=1;i+1<poly.length;i++){
+    const [a,b,c]=[poly[0],poly[i],poly[i+1]],area=Math.abs((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x))/2;
+    v+=area*(a.d+b.d+c.d)/3;
+  }
+  return v;
+}
+function calcEarthworksGrid(r:AdvancedInput){
+  const points=inputRows(r,"survey",4).map(([x,y,a,b])=>{
+    const existing=requiredNumber(a,"Altitude existante",-10000,10000),design=requiredNumber(b,"Altitude projet",-10000,10000);
+    return {x:requiredNumber(x,"x",-1e7,1e7),y:requiredNumber(y,"y",-1e7,1e7),existing,design,d:design-existing};
+  });
+  const swell=num(r,"swell",.01,10),reuse=num(r,"reusePct",0,100)/100,compact=num(r,"compactedFactor",.01,10);
+  const xs=[...new Set(points.map(p=>p.x))].sort((a,b)=>a-b),ys=[...new Set(points.map(p=>p.y))].sort((a,b)=>a-b),key=(x:number,y:number)=>x+";"+y,map=new Map(points.map(p=>[key(p.x,p.y),p]));
+  if(xs.length<2||ys.length<2||map.size!==points.length||xs.length*ys.length!==points.length)throw new Error("Grille cartésienne complète requise, au moins 2 × 2, sans doublons.");
+  const cells:{ix:number;iy:number;x0:number;x1:number;y0:number;y1:number;cut_m3:number;fill_m3:number;net_m3:number}[]=[];
+  let cut=0,fill=0,signed=0;
+  for(let j=0;j<ys.length-1;j++)for(let i=0;i<xs.length-1;i++){
+    const x0=xs[i],x1=xs[i+1],y0=ys[j],y1=ys[j+1],a=map.get(key(x0,y0)),b=map.get(key(x1,y0)),c=map.get(key(x0,y1)),d=map.get(key(x1,y1));
+    if(!a||!b||!c||!d)throw new Error("Grille incomplète.");
+    if(x1-x0<.001||y1-y0<.001)throw new Error("Maille inférieure au millimètre : vérifier coordonnées.");
+    let cv=0,fv=0;const area=(x1-x0)*(y1-y0)/2;
+    for(const t of [[a,b,d],[a,d,c]]){
+      fv+=clippedPositiveVolume(t);cv+=clippedPositiveVolume(t.map(p=>({...p,d:-p.d})));signed+=area*t.reduce((s,p)=>s+p.d,0)/3;
+    }
+    cut+=cv;fill+=fv;cells.push({ix:i,iy:j,x0,x1,y0,y1,cut_m3:round(cv,6),fill_m3:round(fv,6),net_m3:round(fv-cv,6)});
+  }
+  if(Math.abs(fill-cut-signed)>1e-8*Math.max(1,cut,fill))throw new Error("Bilan géométrique des cubatures non satisfait.");
+  const reusable=cut*reuse,used=Math.min(reusable,fill/compact),imported=Math.max(0,fill-used*compact),exported=cut-used;
+  return advanced("Surfaces triangulées à diagonale SW–NE, intégration exacte après découpe à zéro","Déblai exprimé en place, remblai géométrique assimilé au compacté, export foisonné selon coefficient fourni. Pas de modèle de masse volumique, terrassement hors grille, décapage ni aptitude réelle au réemploi.",{
+    surveyed_area_m2:round((xs[xs.length-1]-xs[0])*(ys[ys.length-1]-ys[0]),6),cut_in_place_m3:round(cut,6),fill_compacted_m3:round(fill,6),signed_fill_minus_cut_m3:round(fill-cut,6),geometric_balance_residual_m3:round(fill-cut-signed,9),cut_loose_m3:round(cut*swell,6),reusable_cut_in_place_m3:round(reusable,6),used_cut_in_place_m3:round(used,6),import_required_compacted_m3:round(imported,6),export_surplus_in_place_m3:round(exported,6),export_surplus_loose_m3:round(exported*swell,6),nx:xs.length,ny:ys.length,xmin:xs[0],xmax:xs[xs.length-1],ymin:ys[0],ymax:ys[ys.length-1],cells,survey:points.map(p=>({x_m:p.x,y_m:p.y,existing_m:p.existing,design_m:p.design,delta_m:p.d}))
+  });
+}
+function calcGtrPro(r:AdvancedInput){
+  if(typeof r.nature!=="string"||!["MINERAL_NATUREL","AUTRE"].includes(r.nature.trim().toUpperCase()))throw new Error("Nature obligatoire : MINERAL_NATUREL ou AUTRE.");
+  const nature=r.nature.trim().toUpperCase(),D=num(r,"Dmax",0,10000,true),f=num(r,"fines",0,100),p2=num(r,"p2",0,100),cu=optionalNumeric(r.cu,"Cu",1,1e6),ip=optionalNumeric(r.ip,"IP",0,500),vbs=optionalNumeric(r.vbs,"VBS",0,100),wn=optionalNumeric(r.wn,"wn",0,1000),wopn=optionalNumeric(r.wopn,"wOPN",0,1000,true),ipi=optionalNumeric(r.ipi,"IPI",0,1000);
+  if(p2<f)throw new Error("Granulométrie incohérente : passant à 2 mm inférieur au passant à 63 µm.");
+  if(D<=63&&((D<2&&p2<99.99)||(D<.063&&f<99.99)))throw new Error("Granulométrie incohérente avec Dmax.");
+  let family:string|null=null,code:string|null=null;const candidates:string[]=[],flags:string[]=[];
+  const add=(x:string)=>{if(!candidates.includes(x))candidates.push(x);};
+  if(nature!=="MINERAL_NATUREL")flags.push("Matériau non couvert : caractérisation spécifique requise.");
+  else if(D>63){family="VC";flags.push("Éléments grossiers : identification VC1/VC2 et fraction 0/63 à établir séparément.");}
+  else if(f>35){
+    family="F";
+    if(ip!==null)add(ip<=12?"F1":ip<=22?"F2":ip<=40?"F3":ip<=55?"F4":"F4+ (étude spécifique)");
+    if(vbs!==null)add(vbs<=2.5?"F1":vbs<=6?"F2":vbs<=8?"F3":"F4");
+    if(ip!==null&&ip>55)flags.push("IP > 55 : étude spécifique, aucun emploi déduit.");
+  }else if(f>15&&f<=35){
+    family="I";
+    if(ip!==null)add(ip<=12?"I1":"I2");
+    if(vbs!==null)add(vbs<=1.5?"I1":"I2");
+  }else if(f===15){
+    flags.push("Borne 15 % : vérifier la convention et les tableaux détaillés de l'édition applicable.");
+    add("I");add("S/G");
+  }else{
+    const sand=p2-f,gravel=100-p2;
+    if(Math.abs(sand-gravel)<1e-8){flags.push("Fractions sableuse et graveleuse égales : convention à vérifier.");add("S");add("G");}
+    else{
+      family=sand>gravel?"S":"G";
+      if(cu===null)flags.push("Cu non fourni : sous-classe granulométrique non déterminée.");
+      else add(family+(f<=5?(cu>=6?"1":"2"):(cu>=6?"3":"4")));
+    }
+  }
+  if(["F","I"].includes(family??"")&&ip===null&&vbs===null)flags.push("IP et VBS non fournis : sous-classe indéterminée.");
+  if(candidates.length>1)flags.push("Critères divergents ou frontière : aucun code unique retenu.");
+  if(candidates.length===1&&family!=="VC"&&!candidates[0].includes("étude spécifique")&&flags.length===0)code=candidates[0];
+  return {method:"Aide à la lecture du tableau synoptique GTR mai 2023, fascicule 2, p. 12–16",calculation_scope:"Identification indicative de nature ; état hydrique et conditions d'emploi non classés",engineering_note:"Référentiel de départ GTR 2023 ; vérifier l'édition 2024 et les exigences du projet. Les classes candidates ne constituent pas une classification certifiée. Aucune aptitude au traitement, au réemploi ou au compactage déduite automatiquement.",family_candidate:family,nature_code_candidate:code,alternative_candidates:candidates,flags,material_nature:nature,dmax_mm:D,fines_pct:f,passing_2mm_pct:p2,sand_fraction_pct:round(p2-f,6),gravel_and_coarser_fraction_pct:round(100-p2,6),cu,ip,vbs,wn_pct:wn,wopn_pct:wopn,wn_over_wopn:wn!==null&&wopn!==null?round(wn/wopn,6):null,ipi,hydric_state_classified:false,employment_validated:false,source_reference:"GTR IDRRIM/Cerema, fascicule 2, mai 2023 ; https://www.ensemble77.fr/wp-content/uploads/2023/12/gtr_2023_fascicule_2.pdf"};
+}
+function calcVariantPro(r:AdvancedInput){
+  const years=intInput(r,"horizon",1,100),rate=num(r,"discount",0,50)/100;
+  const criteria=inputRows(r,"criteria",3).map(([id,title,weight])=>({id,title,weight:requiredNumber(weight,"Poids",0,1e6,true)}));
+  if(criteria.length>15||new Set(criteria.map(c=>c.id)).size!==criteria.length)throw new Error("Critères : 15 maximum, identifiants distincts.");
+  const variants=inputRows(r,"variants",6).map(([id,title,capex,opex,days,status])=>{
+    const s=status.toUpperCase();if(!["EXAMINABLE","BLOQUEE","NON_VERIFIEE"].includes(s))throw new Error("Statut de variante invalide.");
+    return {id,title,initial_cost_eur_ht:requiredNumber(capex,"Investissement",0,1e12),annual_cost_eur_ht:requiredNumber(opex,"Charges annuelles",0,1e12),duration_days:requiredNumber(days,"Durée",0,1e6),status_declared:s};
+  });
+  if(variants.length<2||variants.length>25||new Set(variants.map(v=>v.id)).size!==variants.length)throw new Error("Variantes : 2 à 25 identifiants distincts.");
+  const scores=inputRows(r,"scores",4).map(([variant,criterion,value,reason])=>{
+    if(!variants.some(v=>v.id===variant)||!criteria.some(c=>c.id===criterion))throw new Error("Note : variante ou critère inconnu.");
+    const score=optionalNumeric(value,"Note",0,100);
+    if(score!==null&&["NA","NON_FOURNI","INCONNU"].includes(reason.trim().toUpperCase()))throw new Error("Note renseignée sans justification.");
+    return {variant,criterion,score,reason};
+  });
+  if(new Set(scores.map(s=>s.variant+";"+s.criterion)).size!==scores.length)throw new Error("Note en double.");
+  const weightSum=criteria.reduce((s,c)=>s+c.weight,0),annuity=Array.from({length:years},(_,i)=>(1+rate)**(-(i+1))).reduce((s,x)=>s+x,0);
+  const rows=variants.map(v=>{
+    const notes=criteria.map(c=>{const a=scores.find(s=>s.variant===v.id&&s.criterion===c.id);return {...c,normalized_weight:c.weight/weightSum,score:a?.score??null,reason:a?.reason??"Non renseignée"};});
+    const complete=notes.every(n=>n.score!==null),score=complete?notes.reduce((s,n)=>s+n.normalized_weight*n.score!,0):null,cost=v.initial_cost_eur_ht+v.annual_cost_eur_ht*annuity;
+    const eligible=v.status_declared==="EXAMINABLE"&&complete&&v.initial_cost_eur_ht>0&&v.duration_days>0;
+    const sensitivity=complete?notes.map(n=>{const denominator=weightSum+.2*n.weight;return {criterion:n.id,score_if_weight_plus_20pct:round((score!*weightSum+.2*n.weight*n.score!)/denominator,6)};}):[];
+    return {...v,discounted_cost_eur_ht:round(cost,2),technical_score:score===null?null:round(score,6),scores_complete:complete,eligible_for_comparison:eligible,notes,weight_sensitivity:sensitivity};
+  });
+  const eligible=rows.filter(v=>v.eligible_for_comparison);
+  const dominates=(a:typeof rows[number],b:typeof rows[number])=>a.discounted_cost_eur_ht<=b.discounted_cost_eur_ht&&a.duration_days<=b.duration_days&&a.technical_score!>=b.technical_score!&&(a.discounted_cost_eur_ht<b.discounted_cost_eur_ht||a.duration_days<b.duration_days||a.technical_score!>b.technical_score!);
+  return {method:"Coût global actualisé, score pondéré déclaré, dominance de Pareto coût/délai/score",calculation_scope:"Aide descriptive à la décision ; pas de recommandation",engineering_note:"Notes, poids, coûts, délais et statut EXAMINABLE sont déclaratifs. Coûts annuels constants réels, pas de valeur résiduelle. Un statut ou une note ne démontre ni sécurité ni faisabilité. La sensibilité modifie un poids de +20 % à la fois, sans recalcul technique.",horizon_years:years,discount_rate_pct:rate*100,annuity_factor:round(annuity,8),eligible_count:eligible.length,criteria,variants:rows.map(v=>({...v,dominated_by:v.eligible_for_comparison?eligible.filter(a=>a.id!==v.id&&dominates(a,v)).map(a=>a.id):null})),automatic_recommendation_generated:false,expert_review_required:true};
 }

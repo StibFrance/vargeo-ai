@@ -1,6 +1,6 @@
 # VarGéo.AI V2 professionnelle
 
-Plateforme web d'ingénierie géotechnique assistée par IA, structurée autour de 34 modules de calcul et d'aide à l'expertise et d'un orchestrateur multi-agents.
+Plateforme web d'ingénierie géotechnique assistée par IA, structurée autour de 40 modules de calcul et d'aide à l'expertise et d'un orchestrateur multi-agents.
 
 ## Fonctionnalités
 
@@ -11,6 +11,7 @@ Plateforme web d'ingénierie géotechnique assistée par IA, structurée autour 
 - M21 à M23 : recherche discrète de surfaces circulaires (Bishop/Fellenius), mur poids/gabions par lits, poutre sur ressorts Winkler. Moteurs de pré-dimensionnement, non qualifiés.
 - M24 à M29 : micropieu isolé, groupe sous massif rigide, résistance élémentaire de clou/tirant, écran multi-appuis, radier rigide sans traction, interprétation CPT/CPTu. Pré-dimensionnement, non qualifié.
 - M30 à M34 : prototypes MEF 2D élastique et hydraulique saturé, interpolation de contacts 2,5D, matrice contradictoire RGA et comparaison descriptive RSO. Aucune qualification métier ni conclusion causale automatique.
+- M35 à M40 : relations pressiométriques Ménard, bloc pseudo-statique, tunnel élastique axisymétrique, cubatures sur grille, aide GTR de nature et comparaison multicritère des variantes. Pré-dimensionnement / aide à la décision, non qualifiés.
 - Validation ingénieur des calculs et approbation des rapports.
 - Génération de rapports G1 ES, G1 PGC, G2 AVP, G2 PRO, G3, G4, G5, Expertise RGA et Note technique.
 - Export Word natif `.docx` et impression/PDF depuis le navigateur.

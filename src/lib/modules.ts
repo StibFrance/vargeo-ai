@@ -1412,6 +1412,400 @@ export const MODULES: ModuleDefinition[] = [
       }
     ],
     "caution": "AIDE À L'EXPERTISE — Critères : GEOTECH, STRUCTURE, TRANSFERT_CHARGES, DEPLACEMENTS, EXECUTION, VERINAGE, EAU, SUIVI. Statuts : JUSTIFIE, A_VERIFIER, INSUFFISANT, NON_APPLICABLE. Justification obligatoire. Montants exemples fictifs, prix zéro à compléter : aucun choix automatique de solution, aucune validation de faisabilité ni dimensionnement de travaux. Registre non exhaustif à adapter au dossier."
+  },
+  {
+    "code": "M35",
+    "slug": "menard-pro",
+    "title": "MENARD PRO",
+    "short": "Portance et tassement pressiométrique Ménard",
+    "description": "Contrôles séparés de résistance nette et de tassement sous semelle isolée ; domaines volumique et déviatorique avec modules équivalents prescrits.",
+    "standards": [
+      "NF P 94-261",
+      "NF EN ISO 22476-4",
+      "EN 1997-1"
+    ],
+    "fields": [
+      {
+        "name": "B",
+        "label": "Largeur de référence de la semelle",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 1.5
+      },
+      {
+        "name": "qService",
+        "label": "Contrainte moyenne effective de service quasi-permanente",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 180
+      },
+      {
+        "name": "sigma0",
+        "label": "Contrainte verticale effective initiale à l'assise",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 20
+      },
+      {
+        "name": "Ec",
+        "label": "Module pressiométrique équivalent volumique Ec",
+        "type": "number",
+        "unit": "MPa",
+        "defaultValue": 12
+      },
+      {
+        "name": "Ed",
+        "label": "Module pressiométrique équivalent déviatorique Ed",
+        "type": "number",
+        "unit": "MPa",
+        "defaultValue": 15
+      },
+      {
+        "name": "alphaC",
+        "label": "Coefficient rhéologique volumique prescrit",
+        "type": "number",
+        "defaultValue": 0.5
+      },
+      {
+        "name": "alphaD",
+        "label": "Coefficient rhéologique déviatorique prescrit",
+        "type": "number",
+        "defaultValue": 0.5
+      },
+      {
+        "name": "lambdaC",
+        "label": "Coefficient de forme volumique prescrit",
+        "type": "number",
+        "defaultValue": 1.1
+      },
+      {
+        "name": "lambdaD",
+        "label": "Coefficient de forme déviatorique prescrit",
+        "type": "number",
+        "defaultValue": 1.12
+      },
+      {
+        "name": "ple",
+        "label": "Pression limite nette équivalente justifiée",
+        "type": "number",
+        "unit": "MPa",
+        "defaultValue": 1.2
+      },
+      {
+        "name": "kp",
+        "label": "Facteur de portance pressiométrique justifié",
+        "type": "number",
+        "defaultValue": 0.8
+      },
+      {
+        "name": "factor",
+        "label": "Diviseur de résistance prescrit",
+        "type": "number",
+        "defaultValue": 2
+      },
+      {
+        "name": "qnetEd",
+        "label": "Contrainte nette de calcul ELU prescrite",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 250
+      },
+      {
+        "name": "settlementLimit",
+        "label": "Tassement total de comparaison prescrit",
+        "type": "number",
+        "unit": "mm",
+        "defaultValue": 20
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Relations Ménard pour semelle isolée rigide, chargement vertical net positif. Ec, Ed, coefficients et pression limite équivalente sont fournis, non calculés automatiquement. Pas de traitement des ouvrages voisins, excentricité, pente, inclinaison, facteurs normatifs complets, fluage ou tassements différentiels. Les contrôles ELU et ELS utilisent des données distinctes."
+  },
+  {
+    "code": "M36",
+    "slug": "seismic-block",
+    "title": "SISMIQUE",
+    "short": "Stabilité pseudo-statique d'un bloc plan",
+    "description": "Équilibre limite d'un bloc sur surface de glissement plane avec cohésion, frottement, sous-pression et accélérations pseudo-statiques prescrites.",
+    "standards": [
+      "EN 1997-1",
+      "EN 1998-5"
+    ],
+    "fields": [
+      {
+        "name": "W",
+        "label": "Poids du bloc par mètre hors plan",
+        "type": "number",
+        "unit": "kN/m",
+        "defaultValue": 500
+      },
+      {
+        "name": "dip",
+        "label": "Pente de la surface vers l'aval",
+        "type": "number",
+        "unit": "°",
+        "defaultValue": 25
+      },
+      {
+        "name": "phi",
+        "label": "Angle de frottement effectif",
+        "type": "number",
+        "unit": "°",
+        "defaultValue": 32
+      },
+      {
+        "name": "c",
+        "label": "Cohésion effective",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 5
+      },
+      {
+        "name": "length",
+        "label": "Longueur de surface de rupture",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 8
+      },
+      {
+        "name": "U",
+        "label": "Résultante de pression normale d'eau par mètre",
+        "type": "number",
+        "unit": "kN/m",
+        "defaultValue": 30
+      },
+      {
+        "name": "kh",
+        "label": "Coefficient horizontal défavorable vers l'aval",
+        "type": "number",
+        "defaultValue": 0.15
+      },
+      {
+        "name": "kv",
+        "label": "Coefficient vertical signé (positif vers le haut)",
+        "type": "number",
+        "defaultValue": 0.05
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Vérification pseudo-statique d'une surface plane imposée, bloc rigide, accélérations et sous-pression définies par l'ingénieur. Ne détermine ni accélération réglementaire, ni liquéfaction, déplacement de Newmark, poussées sismiques sur paroi ou stabilité globale. Comparer les signes de kv dans des scénarios distincts."
+  },
+  {
+    "code": "M37",
+    "slug": "tunnel-elastic",
+    "title": "TUNNEL PRO",
+    "short": "Tunnel circulaire — solution élastique axisymétrique",
+    "description": "Convergence radiale élastique et contraintes de Kirsch axisymétriques dans un milieu infini soumis à un champ initial isotrope et à une pression interne uniforme prescrite.",
+    "standards": [
+      "EN 1997-1",
+      "EN 1997-2"
+    ],
+    "fields": [
+      {
+        "name": "radius",
+        "label": "Rayon excavé",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 3
+      },
+      {
+        "name": "E",
+        "label": "Module de Young du massif",
+        "type": "number",
+        "unit": "MPa",
+        "defaultValue": 150
+      },
+      {
+        "name": "nu",
+        "label": "Coefficient de Poisson",
+        "type": "number",
+        "defaultValue": 0.3
+      },
+      {
+        "name": "p0",
+        "label": "Contrainte initiale isotrope de compression dans le plan",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 500
+      },
+      {
+        "name": "pi",
+        "label": "Pression radiale interne effectivement mobilisée et prescrite",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 100
+      },
+      {
+        "name": "rMax",
+        "label": "Distance maximale du profil radial / rayon",
+        "type": "number",
+        "defaultValue": 5
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Solution incrémentale en déformation plane pour cavité circulaire en massif homogène isotrope infini, contraintes initiales hydrostatiques dans le plan. Pas de surface libre, plasticité, discontinuités, séisme, front de taille, phasage ou dimensionnement du revêtement. Pression pi prescrite, non prédite par une interaction soutènement-massif."
+  },
+  {
+    "code": "M38",
+    "slug": "earthworks-grid",
+    "title": "TERRASSEMENT",
+    "short": "Cubatures déblais-remblais par surfaces triangulées",
+    "description": "Intégration exacte de différences d'altitude linéaires sur triangles d'une grille rectangulaire complète ; séparation des volumes positifs et négatifs avec bilan réemploi indicatif.",
+    "standards": [
+      "EN 16907-1",
+      "EN 16907-2"
+    ],
+    "fields": [
+      {
+        "name": "survey",
+        "label": "x (m); y (m); altitude existante (m); altitude projet (m) — grille complète",
+        "type": "textarea",
+        "defaultValue": "0;0;100;101\n10;0;100;99\n0;10;101;102\n10;10;101;100"
+      },
+      {
+        "name": "swell",
+        "label": "Rapport volume foisonné / volume en place",
+        "type": "number",
+        "defaultValue": 1.2
+      },
+      {
+        "name": "reusePct",
+        "label": "Part des déblais réemployable (sur volume en place)",
+        "type": "number",
+        "unit": "%",
+        "defaultValue": 80
+      },
+      {
+        "name": "compactedFactor",
+        "label": "Rapport volume compacté / volume en place réemployé",
+        "type": "number",
+        "defaultValue": 0.95
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Surfaces linéaires par triangle avec diagonale fixée sud-ouest/nord-est. Grille cartésienne complète, jusqu'à 500 points. Pas de maillage topographique libre, talus générés, décapage ou couche de forme automatique. Les coefficients de foisonnement et réemploi sont prescrits, non déduits d'une classification."
+  },
+  {
+    "code": "M39",
+    "slug": "gtr-pro",
+    "title": "GTR PRO",
+    "short": "Identification de nature des sols — GTR",
+    "description": "Aide à l'identification des familles F/I/S/G/VC pour sols minéraux naturels, à partir de Dmax, granulométrie, IP, VBS et Cu. Indices d'état hydrique fournis séparément.",
+    "standards": [
+      "GTR IDRRIM/Cerema — édition mai 2023, fascicule 2",
+      "NF EN 16907-2"
+    ],
+    "fields": [
+      {
+        "name": "nature",
+        "label": "Type de matériau (MINERAL_NATUREL ou AUTRE)",
+        "type": "text",
+        "defaultValue": "MINERAL_NATUREL"
+      },
+      {
+        "name": "Dmax",
+        "label": "Dimension maximale Dmax",
+        "type": "number",
+        "unit": "mm",
+        "defaultValue": 20
+      },
+      {
+        "name": "fines",
+        "label": "Passant à 63 µm sur matériau (si Dmax ≤63 mm)",
+        "type": "number",
+        "unit": "%",
+        "defaultValue": 45
+      },
+      {
+        "name": "p2",
+        "label": "Passant à 2 mm",
+        "type": "number",
+        "unit": "%",
+        "defaultValue": 80
+      },
+      {
+        "name": "cu",
+        "label": "Coefficient d'uniformité D60/D10 ou NA",
+        "type": "text",
+        "defaultValue": "NA"
+      },
+      {
+        "name": "ip",
+        "label": "Indice de plasticité IP ou NA",
+        "type": "text",
+        "unit": "%",
+        "defaultValue": "18"
+      },
+      {
+        "name": "vbs",
+        "label": "Valeur au bleu de méthylène VBS ou NA",
+        "type": "text",
+        "unit": "g/100 g",
+        "defaultValue": "3"
+      },
+      {
+        "name": "wn",
+        "label": "Teneur en eau naturelle ou NA",
+        "type": "text",
+        "unit": "%",
+        "defaultValue": "18"
+      },
+      {
+        "name": "wopn",
+        "label": "Teneur en eau à l'optimum Proctor normal ou NA",
+        "type": "text",
+        "unit": "%",
+        "defaultValue": "16"
+      },
+      {
+        "name": "ipi",
+        "label": "Indice portant immédiat ou NA",
+        "type": "text",
+        "defaultValue": "NA"
+      }
+    ],
+    "caution": "AIDE À LA DÉCISION — Tableau synoptique GTR 2023, à confirmer selon édition 2024 et annexes applicables au projet. Les bornes ambiguës et divergences IP/VBS sont signalées ; aucune classe finale automatique si conflit. Pour VC, roche, organique ou matériaux alternatifs, étude spécifique. Pas de classe d'état hydrique, conditions d'emploi, aptitude au traitement, prescriptions de compactage, LA/MDE ou dimensionnement de couche de forme."
+  },
+  {
+    "code": "M40",
+    "slug": "variant-pro",
+    "title": "VARIANTE PRO",
+    "short": "Analyse multicritère et coût global de variantes",
+    "description": "Coût actualisé sur horizon commun à partir des dépenses renseignées, notes et poids explicitement définis, analyse de dominance et sensibilité des scores sans recommandation automatique.",
+    "standards": [
+      "NF P 94-500"
+    ],
+    "fields": [
+      {
+        "name": "horizon",
+        "label": "Horizon de comparaison commun",
+        "type": "number",
+        "unit": "ans",
+        "defaultValue": 20
+      },
+      {
+        "name": "discount",
+        "label": "Taux réel d'actualisation prescrit",
+        "type": "number",
+        "unit": "%",
+        "defaultValue": 3
+      },
+      {
+        "name": "criteria",
+        "label": "ID; libellé; poids strictement positif (notes 0 à 100, 100 favorable)",
+        "type": "textarea",
+        "defaultValue": "TECH;Robustesse technique;50\nEXEC;Constructibilité;30\nENV;Impact environnemental favorable;20"
+      },
+      {
+        "name": "variants",
+        "label": "ID; désignation; investissement initial HT (€); charges annuelles HT (€); durée (jours); statut (EXAMINABLE / BLOQUEE / NON_VERIFIEE)",
+        "type": "textarea",
+        "defaultValue": "A;Micropieux;85000;500;45;NON_VERIFIEE\nB;Solution alternative;105000;300;60;NON_VERIFIEE"
+      },
+      {
+        "name": "scores",
+        "label": "ID variante; ID critère; note 0–100 ou NA; justification",
+        "type": "textarea",
+        "defaultValue": "A;TECH;NA;Calculs à vérifier\nA;EXEC;70;Hypothèse à vérifier\nA;ENV;NA;Données non disponibles\nB;TECH;NA;Calculs à vérifier\nB;EXEC;60;Hypothèse à vérifier\nB;ENV;NA;Données non disponibles"
+      }
+    ],
+    "caution": "AIDE À LA DÉCISION — Charges annuelles constantes en euros réels, payées en fin d'année, sans valeur résiduelle ni inflation nominale. Poids et notes déclarés par le rédacteur, pas une validation. Seules variantes EXAMINABLE avec toutes notes renseignées comparées sur coût, durée et score ; les autres restent exclues de la dominance. Aucune variante recommandée ou sélectionnée automatiquement."
   }
 ] as ModuleDefinition[]
 ];
