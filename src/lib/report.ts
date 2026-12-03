@@ -1,5 +1,8 @@
 export function baseReportSections(project: Record<string, unknown>, analyses: Array<Record<string, unknown>>, geodata?: any) {
   const moduleSummary = analyses.map((a) => ({
+    analysis_id: a.id,
+    calculation_version: a.calculation_version,
+    inputs: a.inputs,
     module: a.module_code,
     title: a.title,
     status: a.status,

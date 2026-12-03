@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { aiProvider } from "@/lib/ai";
 
 function intEnv(name:string,fallback:number,min:number,max:number){
   const value=Number(process.env[name] ?? fallback);
@@ -47,10 +48,12 @@ export function aiRuntimeStatus(){
   const model=process.env.AI_MODEL || null;
   const criticModel=process.env.AI_MODEL_CRITIC || model;
   const synthesisModel=process.env.AI_MODEL_SYNTHESIS || model;
-  const keyConfigured=Boolean(process.env.AI_GATEWAY_API_KEY);
+  const provider=aiProvider(),direct=provider==="openai-responses";
+  const keyConfigured=Boolean(direct?process.env.OPENAI_API_KEY:process.env.AI_GATEWAY_API_KEY);
   return {
-    configured:Boolean(base&&model&&keyConfigured),
-    gatewayConfigured:Boolean(base),
+    provider,
+    configured:Boolean((direct||base)&&model&&keyConfigured),
+    gatewayConfigured:direct||Boolean(base),
     keyConfigured,
     model,
     criticModel,

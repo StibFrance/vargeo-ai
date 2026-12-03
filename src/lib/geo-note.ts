@@ -1,0 +1,25 @@
+// HTML printable note, escaped user text; no executable script or remote resource.
+type Dict=Record<string,any>;
+const esc=(x:unknown)=>String(x??"—").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+const serial=(x:unknown)=>typeof x==="string"?x:JSON.stringify(x,null,2)??"—";
+function compact(o:unknown):unknown{
+  if(!o||typeof o!=="object")return o;
+  if(Array.isArray(o))return o.length>12?{element_count:o.length,excerpt:o.slice(0,3).map(compact),note:"Tableau complet conservé dans l'instantané M50."}:o.map(compact);
+  return Object.fromEntries(Object.entries(o).map(([k,v])=>[k,compact(v)]));
+}
+function graphic(outputs:Dict){
+  const choices:[string,string,string,string,string][]=[["top_profile","x_m","uz_down_mm","x (m)","Tassement (mm)"],["profile","time_days","settlement_mm","Temps (j)","Tassement (mm)"],["profile","r_over_R","sigma_theta_compression_kPa","r/R","Contrainte tangentielle (kPa)"],["profile","x_m","displacement_mm","x (m)","Déplacement (mm)"],["curve","pressure_MPa","volume60_cm3","Pression (MPa)","Volume 60 s (cm³)"],["path","strain_pct","deviator_kPa","Déformation (%)","Déviateur (kPa)"],["displacements","depth_m","displacement_mm","Profondeur (m)","Déplacement (mm)"],["profile","log10_time_s","drawdown_m","log10(t/s)","Rabattement (m)"],["diagram","depth_m","active_total_kPa","Profondeur (m)","Poussée (kPa)"]];
+  for(const [array,x,y,xl,yl] of choices){
+    const rows=outputs[array];if(!Array.isArray(rows))continue;
+    const points=rows.filter(p=>p&&Number.isFinite(p[x])&&Number.isFinite(p[y])).slice(0,1000);if(points.length<2)continue;
+    const xs=points.map(p=>Number(p[x])),ys=points.map(p=>Number(p[y]));let xmin=Math.min(...xs),xmax=Math.max(...xs),ymin=Math.min(...ys),ymax=Math.max(...ys);
+    if(xmin===xmax){xmin-=1;xmax+=1;}if(ymin===ymax){ymin-=1;ymax+=1;}
+    const X=(x:number)=>55+(x-xmin)/(xmax-xmin)*460,Y=(y:number)=>20+(ymax-y)/(ymax-ymin)*170;
+    const coords=points.map(p=>X(p[x]).toFixed(2)+","+Y(p[y]).toFixed(2)).join(" ");
+    return '<svg viewBox="0 0 540 240" width="100%" role="img" aria-label="'+esc(yl)+'"><rect x="55" y="20" width="460" height="170" fill="#f3f6f9" stroke="#64748b"/><polyline points="'+coords+'" stroke="#195ca8" stroke-width="2" fill="none"/><text x="55" y="207" font-size="10">'+esc(xmin.toPrecision(4))+'</text><text x="515" y="207" text-anchor="end" font-size="10">'+esc(xmax.toPrecision(4))+'</text><text x="49" y="27" text-anchor="end" font-size="10">'+esc(ymax.toPrecision(4))+'</text><text x="49" y="190" text-anchor="end" font-size="10">'+esc(ymin.toPrecision(4))+'</text><text x="285" y="228" text-anchor="middle" font-size="11">'+esc(xl)+'</text><text transform="translate(12 105) rotate(-90)" text-anchor="middle" font-size="11">'+esc(yl)+'</text></svg>';
+  }return "";
+}
+export function renderGeoNote(project:Dict,note:Dict,id:string,created:string){
+  const rows=Array.isArray(note.entries)?note.entries:[];
+  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+esc(note.title)+'</title><style>body{font:14px/1.5 system-ui,sans-serif;color:#14243a;max-width:920px;margin:32px auto;padding:0 20px}h1{font-size:28px}h2{font-size:19px;border-bottom:1px solid #cbd5e1;padding-bottom:5px}header{border-top:6px solid #154f91;padding-top:12px}.notice{border:1px solid #b45309;background:#fffbeb;padding:10px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#f3f6f9;padding:12px}article{margin-top:24px}svg{max-width:600px;display:block;margin:10px 0}@media print{body{margin:0;max-width:none;padding:0}article{break-before:page}h2,h3{break-after:avoid}pre{font-size:9pt}svg{break-inside:avoid}details{display:block}}</style></head><body><header><strong>VarGéo.AI · Note de travail non certifiée</strong><h1>'+esc(note.title)+'</h1><p>Affaire : '+esc(project.code)+' — '+esc(project.title)+'<br>Instantané M50 : '+esc(id)+'<br>Date : '+esc(created)+'</p></header><div class="notice">Pré-dimensionnement / aide à l’expertise. Revue technique indépendante obligatoire. Aucun statut enregistré ne constitue une certification réglementaire. Les tableaux longs sont résumés ; résultats complets dans l’instantané M50.</div><h2>Analyses retenues</h2><p>'+esc(rows.length)+' analyse(s), dont '+esc(note.draft_count)+' en brouillon à la date de l’instantané.</p>'+rows.map((a:Dict,i:number)=>'<article><h2>'+esc(i+1)+'. '+esc(a.module_code)+' — '+esc(a.title)+'</h2><p>Identifiant : '+esc(a.id)+'<br>Version : '+esc(a.calculation_version)+' · Statut à la capture : '+esc(a.status_at_snapshot)+'<br>Références : '+esc(Array.isArray(a.standard_refs)?a.standard_refs.join(", "):a.standard_refs)+'</p><h3>Hypothèses et données</h3><pre>'+esc(serial(compact(a.inputs)))+'</pre><h3>Résultats</h3>'+graphic(a.outputs??{})+'<pre>'+esc(serial(compact(a.outputs)))+'</pre></article>').join("")+'<h2>Revue et validation</h2><p>Contrôleur indépendant : à renseigner · Date : à renseigner · Réserves : à renseigner · Signature : non apposée.</p></body></html>';
+}

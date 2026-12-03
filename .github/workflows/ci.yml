@@ -3,31 +3,53 @@ name: VarGeo AI CI
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: vargeo_ci
+          POSTGRES_PASSWORD: vargeo_ci_local_only
+          POSTGRES_DB: vargeo_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vargeo_ci -d vargeo_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://vargeo_ci:vargeo_ci_local_only@127.0.0.1:5432/vargeo_ci
+      DATABASE_URL_UNPOOLED: postgresql://vargeo_ci:vargeo_ci_local_only@127.0.0.1:5432/vargeo_ci
+      AUTH_SECRET: ci_build_only_auth_secret_not_for_production
+      VARGEO_TEST_ISOLATED: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Setup Node 24
         uses: actions/setup-node@v4
         with:
           node-version: "24"
-
       - name: Install dependencies
         run: npm install
-
       - name: Typecheck
         run: npm run typecheck
-
       - name: Calculation tests
         run: npm run test:calculations
-
+      - name: Qualification numerical cross-check (53 modules)
+        run: npm run test:qualification
+      - name: OpenAI Responses adapter tests (mock)
+        run: npm run test:ai-provider
       - name: DOCX tests
         run: npm run test:docx
-
       - name: Build
         run: npm run build
+      - name: Integration HTTP and isolated PostgreSQL (53 modules)
+        run: npm run test:integration

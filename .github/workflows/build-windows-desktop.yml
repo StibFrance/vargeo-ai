@@ -2,14 +2,27 @@ name: Build VarGeo.AI Windows
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "src/lib/calculations.ts"
+      - "src/lib/modules.ts"
+      - "src/lib/geo-note.ts"
+      - "src/components/advanced-result-view.tsx"
+      - ".github/workflows/build-windows-desktop.yml"
   push:
     branches: [main]
     paths:
       - "desktop/**"
+      - "src/lib/calculations.ts"
+      - "src/lib/modules.ts"
+      - "src/lib/geo-note.ts"
+      - "src/components/advanced-result-view.tsx"
       - ".github/workflows/build-windows-desktop.yml"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-windows:
@@ -18,45 +31,67 @@ jobs:
     defaults:
       run:
         working-directory: desktop
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
-
+          node-version: "24"
       - name: Install dependencies
         run: npm install
-
-      - name: Check desktop JavaScript
+      - name: Check JavaScript and test local engine/store/bridge
         run: |
           node --check src/main.cjs
           node --check src/preload.cjs
-
-      - name: Build Windows installer
+          npm test
+      - name: Build Windows installer and portable
         run: npm run dist:win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-
-      - name: Upload installer artifact
+      - name: Smoke test packaged Windows executable
+        shell: pwsh
+        run: |
+          $smoke = Join-Path $env:RUNNER_TEMP "vargeo-smoke-unpacked"
+          New-Item -ItemType Directory -Force $smoke | Out-Null
+          $env:VARGEO_DESKTOP_SMOKE_DIR = $smoke
+          $exe = Get-ChildItem dist/win-unpacked -Filter "*.exe" | Where-Object { $_.Name -notlike "*elevate*" } | Select-Object -First 1
+          if (-not $exe) { throw "Executable not found" }
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList "--desktop-smoke" -PassThru
+          if (-not $p.WaitForExit(90000)) { Stop-Process -Id $p.Id -Force; throw "Desktop smoke timeout" }
+          $result = Get-Content (Join-Path $smoke "smoke.json") -Raw
+          Write-Host $result
+          if ($p.ExitCode -ne 0 -or -not ($result | ConvertFrom-Json).ok) { throw "Packaged smoke failed" }
+      - name: Test silent installation and installed executable
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem dist -Filter "VarGeo-AI-Setup-*-x64.exe" | Select-Object -First 1
+          if (-not $installer) { throw "Installer not found" }
+          $target = Join-Path $env:RUNNER_TEMP "VarGeoInstalled"
+          $p = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$target" -PassThru
+          if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw "Installer timeout" }
+          if ($p.ExitCode -ne 0) { throw "Installer failure" }
+          $exe = Get-ChildItem $target -Filter "*.exe" | Where-Object { $_.Name -notlike "*Uninstall*" -and $_.Name -notlike "*elevate*" } | Select-Object -First 1
+          if (-not $exe) { throw "Installed executable not found" }
+          $smoke = Join-Path $env:RUNNER_TEMP "vargeo-smoke-installed"
+          New-Item -ItemType Directory -Force $smoke | Out-Null
+          $env:VARGEO_DESKTOP_SMOKE_DIR = $smoke
+          $q = Start-Process -FilePath $exe.FullName -ArgumentList "--desktop-smoke" -PassThru
+          if (-not $q.WaitForExit(90000)) { Stop-Process -Id $q.Id -Force; throw "Installed smoke timeout" }
+          $result = Get-Content (Join-Path $smoke "smoke.json") -Raw
+          Write-Host $result
+          if ($q.ExitCode -ne 0 -or -not ($result | ConvertFrom-Json).ok) { throw "Installed smoke failed" }
+      - name: SHA256
+        shell: pwsh
+        run: |
+          Get-ChildItem dist -Filter "*.exe" | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+          Get-Content dist/SHA256SUMS.txt
+      - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: VarGeo-AI-Windows
-          path: desktop/dist/*.exe
+          name: VarGeo-AI-Windows-v3-x64
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
-
-      - name: Publish rolling Windows release
-        shell: pwsh
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view desktop-latest *> $null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create desktop-latest --title "VarGéo.AI Windows" --notes "Installateur Windows x64 officiel de VarGéo.AI. Cette release est mise à jour automatiquement après validation du build."
-          }
-          gh release upload desktop-latest desktop/dist/*.exe --clobber

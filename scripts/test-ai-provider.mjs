@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import vm from "node:vm";
+import ts from "typescript";
+const js=ts.transpileModule(await readFile(new URL("../src/lib/ai.ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const mod={exports:{}},env={AI_PROVIDER:"openai-responses",AI_MODEL:"gpt-6.2-sol",OPENAI_API_KEY:"synthetic-test-key"},calls=[];
+vm.runInNewContext(js,{module:mod,exports:mod.exports,process:{env},AbortSignal,fetch:async(url,options)=>{calls.push({url,options});return Response.json({status:"completed",model:"gpt-6.2-sol",output:[{type:"reasoning"},{type:"message",content:[{type:"output_text",text:"Réponse de test"}]}],usage:{input_tokens:10,output_tokens:20,total_tokens:30}});}});
+const ai=mod.exports,result=await ai.aiTextDetailed([{role:"user",content:"Test"}]);
+assert.equal(result.text,"Réponse de test");assert.equal(result.usage.totalTokens,30);assert.equal(calls[0].url,"https://api.openai.com/v1/responses");assert.equal(calls[0].options.redirect,"error");assert.equal(JSON.parse(calls[0].options.body).store,false);assert.equal(JSON.parse(calls[0].options.body).model,"gpt-6.2-sol");assert.ok(!JSON.stringify(result).includes(env.OPENAI_API_KEY));
+delete env.OPENAI_API_KEY;assert.equal((await ai.aiTextDetailed([{role:"user",content:"Test"}])).text,null);assert.equal(calls.length,1);
+console.log("Passerelle OpenAI Responses : contrat, clé serveur, store:false, usage, absence de clé OK (transport simulé).");

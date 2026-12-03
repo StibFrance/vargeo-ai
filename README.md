@@ -1,12 +1,18 @@
 # VarGéo.AI V2 professionnelle
 
-Plateforme web d'ingénierie géotechnique assistée par IA, structurée autour de neuf moteurs déterministes et d'un orchestrateur multi-agents.
+Plateforme web d'ingénierie géotechnique assistée par IA, structurée autour de 53 modules de calcul et d'aide à l'expertise et d'un orchestrateur multi-agents.
 
 ## Fonctionnalités
 
 - Authentification serveur sécurisée par scrypt et sessions opaques hachées.
 - Cloisonnement des affaires par organisation et affectation des utilisateurs clients.
-- Neuf moteurs déterministes M1 à M9 : STRAT, PRESSIO, FONDA, STAB, SENSOR, STRUCT, ENVIRO, HYDRO et POLLU.
+- Moteurs historiques M1 à M9 : STRAT, PRESSIO, FONDA, STAB, SENSOR, STRUCT, ENVIRO, HYDRO et POLLU.
+- M10 à M20 : pressions des terres, pieux, tassements, Bishop, laboratoire, roche, gradient hydraulique, contact excentré, renforts, cuvette et portance pressiométrique. Moteurs analytiques en pré-dimensionnement, non validés normativement.
+- M21 à M23 : recherche discrète de surfaces circulaires (Bishop/Fellenius), mur poids/gabions par lits, poutre sur ressorts Winkler. Moteurs de pré-dimensionnement, non qualifiés.
+- M24 à M29 : micropieu isolé, groupe sous massif rigide, résistance élémentaire de clou/tirant, écran multi-appuis, radier rigide sans traction, interprétation CPT/CPTu. Pré-dimensionnement, non qualifié.
+- M30 à M34 : prototypes MEF 2D élastique et hydraulique saturé, interpolation de contacts 2,5D, matrice contradictoire RGA et comparaison descriptive RSO. Aucune qualification métier ni conclusion causale automatique.
+- M35 à M40 : relations pressiométriques Ménard, bloc pseudo-statique, tunnel élastique axisymétrique, cubatures sur grille, aide GTR de nature et comparaison multicritère des variantes. Pré-dimensionnement / aide à la décision, non qualifiés.
+- M41 à M50 : loi locale de plasticité triaxiale, phasage élastique de charges, consolidation 1D, œdomètre, groupe de pieux couplé, transfert conceptuel de charges, Cooper-Jacob, bande de dallage, courbe pressiométrique et note traçable. Pré-dimensionnement / aide à la décision, non qualifiés.
 - Validation ingénieur des calculs et approbation des rapports.
 - Génération de rapports G1 ES, G1 PGC, G2 AVP, G2 PRO, G3, G4, G5, Expertise RGA et Note technique.
 - Export Word natif `.docx` et impression/PDF depuis le navigateur.
@@ -62,3 +68,23 @@ Les contenus importés dans la base documentaire sont traités comme des donnée
 ## Déploiement
 
 Voir `docs/DEPLOYMENT.md`.
+
+## Recette et qualification
+
+- `npm run test:qualification` : 53 contre-vérifications numériques et tests de déterminisme/entrée vide.
+- `npm run test:integration` : essais HTTP et PostgreSQL local jetable (voir workflow CI, refus des bases non isolées).
+- `docs/QUALIFICATION_MATRIX.md` : matrice, protocole et fiche de qualification externe non signée. Aucun moteur n'est déclaré qualifié indépendamment.
+
+## V3.0-pre — moteur non linéaire
+
+M51 : MEF 2D Drucker-Prager associé, écrouissage positif, état K0, chargement incrémental. M52 : excavation intérieure progressive par désactivation de triangles et retrait du poids propre, mémoire plastique. Prototypes non qualifiés ; voir `docs/GEO5_COMPETITIVE_ROADMAP.md` et `docs/ENGINEERING_VALIDATION.md`.
+
+M53 : stabilité polygonale Spencer et Morgenstern-Price demi-sinus, forces et moments, admissibilité de la ligne de poussée. Surface prescrite, pas de recherche critique.
+
+## Desktop Windows V3 (recette)
+
+Client autonome Electron : moteurs locaux M1–M53, SQLite, historique, note M50 HTML/PDF, export JSON, sauvegarde ; portail isolé et passerelle IA authentifiée sans clé embarquée. Voir `desktop/README.md` et workflow Windows. Option serveur `AI_PROVIDER=openai-responses`, `OPENAI_API_KEY` et `AI_MODEL` pour l'API Responses officielle (sans modifier la configuration existante par défaut). Le nouvel installateur n'est pas signé, aucune synchronisation automatique ni qualification métier externe.
+
+## Tablette Android (Samsung Galaxy Tab)
+
+Client Android autonome M1–M53, interface tactile portrait/paysage, IndexedDB locale, M50 et exports, passerelle IA authentifiée à consentement explicite. Voir `android/README.md` et workflow Android. APK de recette signé par clé de développement ; pas de publication store ni synchronisation automatique, qualification externe non signée.
