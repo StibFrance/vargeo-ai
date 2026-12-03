@@ -60,3 +60,11 @@ Chaque moteur doit faire l'objet d'au moins :
 ## Extension M10 à M20 (2.0.0-pre)
 
 Les cas analytiques automatisés ne sont pas une qualification métier. Entrées de calcul explicites, hypothèses limitées, aucune équivalence à un logiciel certifié. Les résultats restent brouillons jusqu'à revue d'ingénieur. Voir `docs/GEOTECH_COVERAGE.md` pour périmètre et écarts.
+
+## Extension M21 à M23 (2.1.0-pre)
+
+- M21 : géométrie du profil et surfaces circulaires testées, tranches, Bishop itératif et Fellenius sur la surface retenue. Recherche bornée, homogène, sans charge et sans écoulement sortant. Contrôler sensibilité au maillage, au domaine, aux paramètres et à la nappe ; comparaison indépendante requise.
+- M22 : poids par lit, poussée Rankine, sous-pression triangulaire prescrite, résultante, contact unilatéral et ratios externes. Cas manuel rectangulaire 2 m × 2 m, W=80 kN/m, Pa=12 kN/m, Ma=8 kN·m/m, qmax=52 kPa. Pas de vérification interne ni stabilité générale.
+- M23 : éléments de poutre 1D Hermite, matrices de rigidité et Winkler cohérentes, charges linéaires, encastrement imposé, ressort de tête. Cas de contrôle poutre cantilever sous charge uniforme : déplacement qL^4/(8EI), réaction qL et moment qL²/2. Contrôle numérique d'équilibre et test d'affinement. Ne remplace pas un solveur d'excavation couplé ou MEF 2D.
+
+Les tests automatisés sont des vérifications logicielles, non une validation de calcul d'exécution. Statut 2.1.0-pre et fiche de validation indépendante requise.

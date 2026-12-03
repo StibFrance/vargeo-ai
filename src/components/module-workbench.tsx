@@ -1,6 +1,7 @@
 "use client";
 import { FormEvent, useEffect, useState } from "react";
 import type { ModuleDefinition } from "@/lib/modules";
+import AdvancedResultView from "@/components/advanced-result-view";
 
 type Project={id:string;code:string;title:string};
 type GeoBorehole={name:string;pressio:Array<{depth:number;em?:number|null;pl?:number|null;p0?:number|null}>};
@@ -66,15 +67,15 @@ export default function ModuleWorkbench({module,projects,initialProjectId=""}:{m
   }
 
   async function submit(e:FormEvent<HTMLFormElement>){
-    e.preventDefault();setBusy(true);setError("");
+    e.preventDefault();setBusy(true);setError("");setResult(null);
     const fd=new FormData(e.currentTarget);
     const inputs:Object=Object.fromEntries(fd.entries());
     const projectId=String(fd.get("projectId")||"")||null;
-    const res=await fetch(`/api/calc/${module.slug}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({inputs,projectId})});
+    try { const res=await fetch(`/api/calc/${module.slug}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({inputs,projectId})});
     const data=await res.json().catch(()=>({}));
     setBusy(false);
     if(!res.ok){setError(data.error||"Calcul impossible");return;}
-    setResult(data);
+    setResult(data); } catch { setError("Connexion au moteur impossible."); } finally { setBusy(false); }
   }
 
   return <div className="split">
@@ -82,11 +83,12 @@ export default function ModuleWorkbench({module,projects,initialProjectId=""}:{m
       <div className="field"><label>Affaire liée</label><select name="projectId" value={selectedProject} onChange={e=>projectChanged(e.target.value)}><option value="">Calcul non rattaché</option>{projects.map(p=><option key={p.id} value={p.id}>{p.code} — {p.title}</option>)}</select></div>
       {module.slug==="fonda"&&geo&&<><div className="field"><label>Sondage source</label><select value={selectedBorehole} onChange={e=>applyBorehole(e.target.value)}><option value="">Choisir…</option>{geo.boreholes.map(b=><option key={b.name} value={b.name}>{b.name}</option>)}</select></div>{geo.synthesis?.units?.length?<div className="field"><label>Unité géotechnique source</label><select value={selectedUnit} onChange={e=>applyUnit(e.target.value)}><option value="">Choisir une unité…</option>{geo.synthesis.units.map(u=><option key={u.key} value={u.key}>{u.family} — Em méd. {u.Em_MPa?.median??"—"} MPa · pl* méd. {u.pl_star_MPa?.median??"—"} MPa</option>)}</select></div>:null}</>}
       {autoContext&&<div className="notice">{autoContext}</div>}
+      {Number(module.code.slice(1))>=10&&<div className="notice">Les valeurs préremplies sont uniquement des exemples. Remplacez-les par les données justifiées du projet avant tout usage technique.</div>}
       {module.fields.map(f=><div className="field" key={f.name}><label>{f.label}{f.unit&&<span className="unit"> · {f.unit}</span>}</label>{f.type==="textarea"?<textarea name={f.name} defaultValue={f.defaultValue} placeholder={f.placeholder} required/>:<input key={f.name+"-"+revision} name={f.name} type={f.type} defaultValue={autoDefaults[f.name]??f.defaultValue} placeholder={f.placeholder} step={f.type==="number"?"any":undefined} required/>}</div>)}
       <div className="notice">{module.caution}</div>
       {error&&<div className="danger-text">{error}</div>}
       <button className="button" disabled={busy}>{busy?"Calcul en cours…":"Calculer et tracer"}</button>
     </form>
-    <section className="card"><h3>Résultat</h3><p className="muted">Les résultats sont enregistrés en statut brouillon lorsqu'une affaire est sélectionnée.</p>{result?<div className="result"><pre>{JSON.stringify(result,null,2)}</pre></div>:<div className="notice">Saisissez les hypothèses puis lancez le calcul. Aucune IA générative n'intervient dans les formules.</div>}</section>
+    <section className="card"><h3>Résultat</h3><p className="muted">Les résultats sont enregistrés en statut brouillon lorsqu'une affaire est sélectionnée.</p>{result?<><AdvancedResultView slug={module.slug} result={result}/><details className="result"><summary>Détail des données et résultats du moteur</summary><pre>{JSON.stringify(result,null,2)}</pre></details></>:<div className="notice">Saisissez les hypothèses puis lancez le calcul. Aucune IA générative n'intervient dans les formules.</div>}</section>
   </div>;
 }

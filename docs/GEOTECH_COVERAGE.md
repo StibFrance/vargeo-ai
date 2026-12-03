@@ -50,3 +50,13 @@ Les valeurs exemples des formulaires ne sont pas des données d'un projet réel.
 
 ## Critères d'acceptation avant production technique
 Pour chaque moteur : cas manuel chiffré, cas limite, données invalides, comparaison à une méthode indépendante et fiche de validation signée. Pour un solveur MEF : vérification convergence de maillage, équilibre, lois constitutives et benchmarks documentés. Aucune mention « conforme Eurocode » ou « équivalent GEO5 » sans validation technique. Les références d'édition et annexes nationales doivent être choisies et justifiées par projet. Les tests de non-régression et la migration doivent passer en préproduction avant fusion et déploiement.
+
+## Deuxième extension (M21–M23)
+
+| Code | Ajout | Écart résiduel |
+|---|---|---|
+| M21 STAB PRO | Recherche discrète de cercles sur profil, Bishop et Fellenius, sol homogène, nappe horizontale non affleurante | Recherche globale/optimisation, sol multicouche, charges, surfaces non circulaires, renforts, séisme, écoulement |
+| M22 GABIONS | Mur poids à lits alignés côté arrière, poids, pression, soulèvement, contact sans traction | Joints/cages, stabilité globale, mur cantilever et autres typologies, dimensionnement normatif |
+| M23 ECRAN | Poutre 1D sur ressorts élastiques, diagrammes de déplacement et efforts nodaux, vérification équilibre | Phasage, fiche, plastification du sol, tirants/butons multiples, MEF 2D, justification des pressions et raideurs |
+
+Le calcul M23 est une formulation par éléments finis de poutre unidimensionnelle, pas un modèle éléments finis du massif géotechnique. La migration 007 permet les nouveaux codes et l'API enregistre la version 2.1.0-pre.

@@ -60,6 +60,9 @@ export function calculateModule(slug: string, raw: Record<string, unknown>) {
     case "reinforcement": return calcReinforcement(raw);
     case "settlement-trough": return calcTrough(raw);
     case "menard-bearing": return calcMenard(raw);
+    case "slope-search": return calcSlopeSearch(raw);
+    case "gabion-wall": return calcGabionWall(raw);
+    case "elastic-screen": return calcElasticScreen(raw);
     default: throw new Error("Module inconnu");
   }
 }
@@ -329,4 +332,177 @@ function calcMenard(r:AdvancedInput) {
   const ple=num(r,"ple",0,100,true), kp=num(r,"kp",0,20,true), factor=num(r,"factor",1,100), qnet=num(r,"qnet",0,1e6);
   const ultimate=kp*ple*1000, R=ultimate/factor;
   return advanced("Contrôle algébrique de portance nette : kp × pl* équivalente","Facteur kp, pression équivalente et diviseur à justifier par l'ingénieur ; aucun calcul automatique de résistance normative ni tassement.",{net_ultimate_pressure_kPa:round(ultimate,4),indicative_net_resistance_kPa:round(R,4),net_design_pressure_kPa:qnet,utilization:ratio(qnet,R)});
+}
+
+/* M21–M23 : méthodes déterministes bornées, sans qualification métier.
+   M21: sol homogène, pas de surcharge. M22: mur rigide. M23: poutre linéaire. */
+function intInput(r:AdvancedInput,key:string,min:number,max:number) {
+  const x=num(r,key,min,max);
+  if(!Number.isInteger(x)) throw new Error(key+" : entier requis.");
+  return x;
+}
+function calcSlopeSearch(r:AdvancedInput) {
+  const terrain=inputRows(r,"terrain",2).map(([x,y])=>({x:requiredNumber(x,"Abscisse",-100000,100000),y:requiredNumber(y,"Altitude",-100000,100000)}));
+  if(terrain.length<2||terrain.length>100||terrain.some((p,i)=>i>0&&p.x<=terrain[i-1].x)) throw new Error("Profil : 2 à 100 points, abscisses strictement croissantes.");
+  const gd=num(r,"gamma",0,40,true),gs=num(r,"gammaSat",GW,40,true),phi=num(r,"phi",0,50),c=num(r,"c",0,1e6),water=num(r,"waterElevation",-100000,100000),floor=num(r,"minBase",-100000,100000);
+  const grid=intInput(r,"grid",10,25),ns=intInput(r,"sliceCount",20,100),tanPhi=Math.tan(rad(phi));
+  if(gs<gd) throw new Error("Poids volumique saturé inférieur au poids volumique hors nappe.");
+  if(water>Math.min(...terrain.map(p=>p.y))) throw new Error("Nappe au-dessus d'une partie du terrain : écoulement/exfiltration non modélisés. Utiliser un modèle hydraulique adapté.");
+  if(floor>=Math.min(...terrain.map(p=>p.y))) throw new Error("Altitude minimale des surfaces trop haute.");
+  const xmin=terrain[0].x,xmax=terrain[terrain.length-1].x;
+  if(xmax-xmin<1e-4) throw new Error("Profil trop court.");
+  const ground=(x:number)=>{
+    for(let i=1;i<terrain.length;i++) if(x<=terrain[i].x+1e-8){
+      const a=terrain[i-1],b=terrain[i];return a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x);
+    }
+    return terrain[terrain.length-1].y;
+  };
+  const endpoints=Array.from(new Set([...terrain.map(p=>p.x),...Array.from({length:grid},(_,i)=>xmin+(xmax-xmin)*i/(grid-1))])).sort((a,b)=>a-b);
+  if(endpoints.length>125) throw new Error("Trop de positions de recherche.");
+  type Point={x:number;y:number};
+  type Slice={x_m:number;width_m:number;ground_m:number;base_m:number;weight_kN_m:number;alpha_deg:number;pore_kPa:number};
+  type Candidate={F:number;ordinary:number;center:Point;radius:number;start:Point;end:Point;arc:Point[];slices:Slice[];iterations:number};
+  let best:Candidate|null=null,attempted=0,admissible=0,nonconvergent=0;
+  for(let i=0;i<endpoints.length-1;i++) for(let j=i+1;j<endpoints.length;j++){
+    const x1=endpoints[i],x2=endpoints[j],y1=ground(x1),y2=ground(x2),dx=x2-x1,dy=y2-y1;
+    if(dy>=-1e-6||dx<(xmax-xmin)/Math.max(grid,10))continue;
+    const chord=Math.hypot(dx,dy);
+    for(const f of [.15,.3,.5,.75,1,1.5,2,3]){
+      attempted++;
+      const cx=(x1+x2)/2-dy*f,cy=(y1+y2)/2+dx*f,R=Math.hypot(chord/2,chord*f);
+      if(cy<=Math.max(y1,y2)||Math.abs(x1-cx)>=R||Math.abs(x2-cx)>=R)continue;
+      const base=(x:number)=>cy-Math.sqrt(Math.max(0,R*R-(x-cx)*(x-cx)));
+      if(Math.abs(base(x1)-y1)>1e-5||Math.abs(base(x2)-y2)>1e-5)continue;
+      // The lower circular arc is convex: testing all terrain vertices and endpoints
+      // ensures it stays below each straight terrain segment. Test its exact minimum.
+      const breaks=[x1,...terrain.map(p=>p.x).filter(x=>x>x1&&x<x2),x2];
+      if(breaks.some(x=>base(x)>ground(x)+1e-7)||base(Math.min(x2,Math.max(x1,cx)))<floor)continue;
+      const cuts=Array.from(new Set([...breaks,...Array.from({length:ns+1},(_,k)=>x1+dx*k/ns)])).sort((a,b)=>a-b);
+      const slices:Slice[]=[];let driving=0,ordinaryRes=0,maxThickness=0,valid=true;
+      for(let k=1;k<cuts.length;k++){
+        const a=cuts[k-1],b=cuts[k],width=b-a;if(width<1e-8)continue;
+        const x=(a+b)/2,g=ground(x),z=base(x),h=g-z;
+        if(h<=0){valid=false;break;}
+        maxThickness=Math.max(maxThickness,h);
+        const alpha=-Math.atan2(x-cx,Math.sqrt(Math.max(0,R*R-(x-cx)*(x-cx))));
+        if(Math.abs(alpha)>rad(80)){valid=false;break;}
+        const sat=Math.max(0,Math.min(h,water-z)),W=width*(gd*(h-sat)+gs*sat),u=GW*Math.max(0,water-z);
+        if(W-u*width<0){valid=false;break;}
+        driving+=W*Math.sin(alpha);
+        ordinaryRes+=c*width/Math.cos(alpha)+(W*Math.cos(alpha)-u*width/Math.cos(alpha))*tanPhi;
+        slices.push({x_m:x,width_m:width,ground_m:g,base_m:z,weight_kN_m:W,alpha_deg:alpha*180/Math.PI,pore_kPa:u});
+      }
+      if(!valid||driving<=1e-8||ordinaryRes<=0||maxThickness<.05||slices.length<3)continue;
+      let F=1.5,iterations=0,ok=false;
+      for(let iteration=1;iteration<=100;iteration++){
+        let sum=0;valid=true;
+        for(const s of slices){
+          const a=rad(s.alpha_deg),m=Math.cos(a)+Math.sin(a)*tanPhi/F;
+          if(m<=1e-8){valid=false;break;}
+          sum+=(c*s.width_m+(s.weight_kN_m-s.pore_kPa*s.width_m)*tanPhi)/m;
+        }
+        if(!valid)break;
+        const next=sum/driving;
+        if(!Number.isFinite(next)||next<=0)break;
+        iterations=iteration;
+        if(Math.abs(next-F)<=1e-7*Math.max(1,next)){F=next;ok=true;break;}
+        F=next;
+      }
+      if(!ok){nonconvergent++;continue;}
+      admissible++;
+      if(!best||F<best.F)best={F,ordinary:ordinaryRes/driving,center:{x:cx,y:cy},radius:R,start:{x:x1,y:y1},end:{x:x2,y:y2},arc:Array.from({length:81},(_,k)=>{const x=x1+dx*k/80;return {x,y:base(x)};}),slices,iterations};
+    }
+  }
+  if(!best)throw new Error("Aucune surface admissible convergente : élargir le profil et/ou le domaine de recherche, vérifier la nappe et les paramètres.");
+  return advanced("Bishop simplifié, recherche discrète de cercles ; Fellenius sur la même surface","Minimum parmi les surfaces testées seulement. Fellenius est un contrôle indicatif, non une qualification indépendante. Refaire le calcul avec domaine et maillage affinés ; sol homogène, aucune surcharge, ni séisme ni renfort.",{
+    minimum_tested_bishop:round(best.F,6),fellenius_same_surface:round(best.ordinary,6),candidate_count:attempted,converged_surface_count:admissible,nonconvergent_surface_count:nonconvergent,search_positions:endpoints.length,minimum_slice_count:ns,critical_surface:{center:best.center,radius_m:round(best.radius,5),start:best.start,end:best.end,arc:best.arc},terrain,water_elevation_m:water,minimum_base_elevation_m:floor,iterations:best.iterations,slices:best.slices,global_minimum_guaranteed:false
+  });
+}
+function calcGabionWall(r:AdvancedInput) {
+  const courses=inputRows(r,"courses",3).map(([b,h,g])=>({width:requiredNumber(b,"Largeur",0,100,true),height:requiredNumber(h,"Hauteur",0,30,true),gamma:requiredNumber(g,"Poids volumique apparent",0,40,true)}));
+  if(courses.length>40||courses.some((s,i)=>i>0&&s.width>courses[i-1].width)) throw new Error("Lits : largeur non croissante du bas vers le haut, maximum 40.");
+  const B=courses[0].width,H=courses.reduce((a,s)=>a+s.height,0),mu=num(r,"baseFriction",0,2),uplift=num(r,"heelUplift",0,1e5),qRd=num(r,"qResistance",0,1e6,true);
+  const earth=calcEarthPressure({...r,H});
+  const force=earth.active.force_total_kN_m,moment=earth.active.moment_about_base_kNm_m;
+  let y=0,W=0,MW=0;
+  const geometry=courses.map(s=>{
+    const weight=s.width*s.height*s.gamma,xc=B-s.width/2,offset=B-s.width;
+    const result={x_m:offset,y_m:y,width_m:s.width,height_m:s.height,weight_kN_m:round(weight,5),centroid_x_m:xc};
+    W+=weight;MW+=weight*xc;y+=s.height;return result;
+  });
+  const U=.5*uplift*B, MU=U*2*B/3,N=W-U;
+  if(N<=0)throw new Error("Soulèvement : aucune compression nette à la base.");
+  const x=(MW-MU-moment)/N;
+  if(x<=0||x>=B)throw new Error("Résultante hors emprise : équilibre du mur non assuré.");
+  const e=B/2-x,full=Math.abs(e)<=B/6+1e-10;
+  const contact=full?B:3*Math.min(x,B-x);
+  const qmax=full?N/B*(1+6*Math.abs(e)/B):2*N/contact,qmin=full?Math.max(0,N/B*(1-6*Math.abs(e)/B)):0;
+  return advanced("Équilibre plan du mur rigide par lits ; Rankine et contact sans traction","Rapports globaux indicatifs seulement ; pressions de contact selon résultante verticale et contact unilatéral rigide. Pas de contrôle interne des cages ni des joints, ni justification de stabilité générale.",{
+    height_m:H,base_width_m:B,weight_kN_m:round(W,5),uplift_force_kN_m:round(U,5),effective_vertical_force_kN_m:round(N,5),active_force_kN_m:force,active_moment_kNm_m:moment,sliding_resistance_kN_m:round(mu*N,5),sliding_ratio:ratio(mu*N,force),overturning_moment_ratio:ratio(MW,MU+moment),resultant_from_toe_m:round(x,5),full_contact:full,contact_width_m:round(contact,5),q_min_kPa:round(qmin,5),q_max_kPa:round(qmax,5),bearing_utilization:ratio(qmax,qRd),geometry,pressure_diagram:earth.diagram
+  });
+}
+function solveLinear(A:number[][],rhs:number[]) {
+  // Partial pivoting and explicit numerical singularity check.
+  const n=rhs.length,M=A.map((row,i)=>[...row,rhs[i]]);
+  const matrixScale=Math.max(...A.map(row=>Math.max(...row.map(Math.abs))));
+  if(!Number.isFinite(matrixScale)||matrixScale<=0)throw new Error("Matrice de rigidité invalide.");
+  for(let k=0;k<n;k++){
+    let p=k;
+    for(let i=k+1;i<n;i++)if(Math.abs(M[i][k])>Math.abs(M[p][k]))p=i;
+    if(Math.abs(M[p][k])<1e-13*matrixScale)throw new Error("Matrice singulière ou mal conditionnée : revoir unités, rigidités et maillage.");
+    [M[k],M[p]]=[M[p],M[k]];
+    for(let i=k+1;i<n;i++){
+      const factor=M[i][k]/M[k][k];M[i][k]=0;
+      for(let j=k+1;j<=n;j++)M[i][j]-=factor*M[k][j];
+    }
+  }
+  const u=Array(n).fill(0) as number[];
+  for(let i=n-1;i>=0;i--){
+    let v=M[i][n];for(let j=i+1;j<n;j++)v-=M[i][j]*u[j];u[i]=v/M[i][i];
+    if(!Number.isFinite(u[i]))throw new Error("Solution non finie.");
+  }
+  return u;
+}
+function calcElasticScreen(r:AdvancedInput) {
+  const L=num(r,"length",.1,1000),d=num(r,"excavationDepth",0,L),EI=num(r,"EI",.001,1e12),q0=num(r,"qHead",-1e6,1e6),qL=num(r,"qToe",-1e6,1e6),k=num(r,"k",0,1e9),kh=num(r,"kHead",0,1e9),nel=intInput(r,"elements",8,60);
+  // Align a node exactly on the beginning of the spring zone.
+  const nodes=[...Array.from({length:nel+1},(_,i)=>L*i/nel),d].sort((a,b)=>a-b).filter((x,i,a)=>i===0||x-a[i-1]>1e-9);
+  const nd=2*nodes.length,K=Array.from({length:nd},()=>Array(nd).fill(0) as number[]),f=Array(nd).fill(0) as number[];
+  const pressure=(x:number)=>q0+(qL-q0)*x/L;
+  const elems:{ids:number[];beam:number[][];spring:number[][];load:number[];h:number}[]=[];
+  for(let e=0;e<nodes.length-1;e++){
+    const x=nodes[e],z=nodes[e+1],h=z-x,a=pressure(x),b=pressure(z),h2=h*h,ids=[2*e,2*e+1,2*e+2,2*e+3];
+    if(h<1e-7*L)throw new Error("Élément trop court : modifier le maillage ou la cote d'excavation.");
+    const beam=[[12,6*h,-12,6*h],[6*h,4*h2,-6*h,2*h2],[-12,-6*h,12,-6*h],[6*h,2*h2,-6*h,4*h2]].map(row=>row.map(v=>EI*v/(h*h*h)));
+    const ke=x>=d-1e-9?k:0;
+    const spring=[[156,22*h,54,-13*h],[22*h,4*h2,13*h,-3*h2],[54,13*h,156,-22*h],[-13*h,-3*h2,-22*h,4*h2]].map(row=>row.map(v=>ke*h*v/420));
+    const load=[h*(7*a+3*b)/20,h2*(3*a+2*b)/60,h*(3*a+7*b)/20,-h2*(2*a+3*b)/60];
+    for(let i=0;i<4;i++){f[ids[i]]+=load[i];for(let j=0;j<4;j++)K[ids[i]][ids[j]]+=beam[i][j]+spring[i][j];}
+    elems.push({ids,beam,spring,load,h});
+  }
+  K[0][0]+=kh;
+  // Fixed translation and rotation at the toe.
+  const free=nd-2,sol=solveLinear(K.slice(0,free).map(row=>row.slice(0,free)),f.slice(0,free)),u=[...sol,0,0];
+  const residual=K.map((row,i)=>row.reduce((s,v,j)=>s+v*u[j],0)-f[i]);
+  let springForce=0,springMoment=0,maxMoment=0,maxShear=0;
+  const momentDiagram:{depth_m:number;moment_kNm:number;shear_kN:number}[]=[];
+  for(let e=0;e<elems.length;e++){
+    const el=elems[e],ue=el.ids.map(i=>u[i]),spr=el.spring.map(row=>row.reduce((s,v,j)=>s+v*ue[j],0));
+    springForce+=spr[0]+spr[2];
+    springMoment+=spr[0]*nodes[e]+spr[1]+spr[2]*nodes[e+1]+spr[3];
+    // Internal section forces from the element equilibrium end actions.
+    const end=el.beam.map((row,i)=>row.reduce((s,v,j)=>s+v*ue[j],0)+spr[i]-el.load[i]);
+    maxMoment=Math.max(maxMoment,Math.abs(end[1]),Math.abs(end[3]));maxShear=Math.max(maxShear,Math.abs(end[0]),Math.abs(end[2]));
+    if(e===0)momentDiagram.push({depth_m:nodes[e],moment_kNm:round(-end[1],5),shear_kN:round(-end[0],5)});
+    momentDiagram.push({depth_m:nodes[e+1],moment_kNm:round(end[3],5),shear_kN:round(end[2],5)});
+  }
+  const totalLoad=L*(q0+qL)/2,loadMoment=L*L*(q0+2*qL)/6,headReaction=-kh*u[0],toeReaction=residual[free],toeMoment=residual[free+1];
+  const forceResidual=totalLoad-springForce+headReaction+toeReaction,momentResidual=loadMoment-springMoment+toeReaction*L+toeMoment;
+  const forceScale=Math.max(1,Math.abs(totalLoad),Math.abs(springForce),Math.abs(headReaction),Math.abs(toeReaction));
+  const momentScale=Math.max(1,Math.abs(loadMoment),Math.abs(springMoment),Math.abs(toeReaction*L),Math.abs(toeMoment));
+  if(Math.abs(forceResidual)>1e-5*forceScale||Math.abs(momentResidual)>1e-5*momentScale)throw new Error("Équilibre numérique non satisfait.");
+  const displacements=nodes.map((x,i)=>({depth_m:x,displacement_mm:round(u[2*i]*1000,6),rotation_rad:round(u[2*i+1],8),line_load_kN_m:pressure(x)}));
+  return advanced("Poutre Euler-Bernoulli, éléments Hermite, fondation Winkler linéaire, pied encastré","Appuis et pressions imposés : ne justifie ni fiche ni résistance au sol. Contrôler rigidité, pressions, conditions limites, convergence de maillage et résistance de section.",{
+    element_count:elems.length,head_displacement_mm:displacements[0].displacement_mm,maximum_nodal_displacement_mm:round(Math.max(...nodes.map((_,i)=>Math.abs(u[2*i])))*1000,6),maximum_nodal_moment_kNm:round(maxMoment,5),maximum_nodal_shear_kN:round(maxShear,5),toe_reaction_kN:round(toeReaction,5),toe_reaction_moment_kNm:round(toeMoment,5),head_spring_reaction_kN:round(headReaction,5),force_equilibrium_residual_kN:round(forceResidual,8),moment_equilibrium_residual_kNm:round(momentResidual,8),excavation_depth_m:d,length_m:L,displacements,moment_diagram:momentDiagram
+  });
 }

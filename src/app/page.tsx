@@ -40,10 +40,10 @@ export default function Home(){
     </section>
 
     <section className="public-section">
-      <div className="eyebrow">20 modules spécialisés · moteurs avancés en pré-dimensionnement</div>
+      <div className="eyebrow">23 modules spécialisés · moteurs avancés en pré-dimensionnement</div>
       <h2>Une chaîne de production technique complète</h2>
       <div className="grid grid-3">
-        {["M1 STRAT — Modèle géotechnique","M2 PRESSIO — Pressiométrie","M3 FONDA — Fondations","M4 STAB — Stabilité","M5 SENSOR — Instrumentation","M6 STRUCT — Structure","M7 ENVIRO — Environnement","M8 HYDRO — Hydrogéologie","M9 POLLU — Sites et sols pollués","M10 TERRES — Pressions des terres","M11 PIEUX — Pieux / micropieux axiaux","M12 TASS — Tassement œdométrique / consolidation","M13 BISHOP — Stabilité circulaire par tranches","M14 LAB — Indices géotechniques de laboratoire","M15 ROCHE — Glissement plan rocheux","M16 HYDRAU — Gradient hydraulique / boulance","M17 CONTACT — Semelle excentrée / contact","M18 RENFORT — Renforcement de sol — contrôle d'une nappe","M19 CUVETTE — Cuvette de tassement — tunnel","M20 MENARD — Portance pressiométrique — contrôle net"].map(x=><div className="card" key={x}><strong>{x}</strong></div>)}
+        {["M1 STRAT — Modèle géotechnique","M2 PRESSIO — Pressiométrie","M3 FONDA — Fondations","M4 STAB — Stabilité","M5 SENSOR — Instrumentation","M6 STRUCT — Structure","M7 ENVIRO — Environnement","M8 HYDRO — Hydrogéologie","M9 POLLU — Sites et sols pollués","M10 TERRES — Pressions des terres","M11 PIEUX — Pieux / micropieux axiaux","M12 TASS — Tassement œdométrique / consolidation","M13 BISHOP — Stabilité circulaire par tranches","M14 LAB — Indices géotechniques de laboratoire","M15 ROCHE — Glissement plan rocheux","M16 HYDRAU — Gradient hydraulique / boulance","M17 CONTACT — Semelle excentrée / contact","M18 RENFORT — Renforcement de sol — contrôle d'une nappe","M19 CUVETTE — Cuvette de tassement — tunnel","M20 MENARD — Portance pressiométrique — contrôle net","M21 STAB PRO — Recherche de surfaces circulaires","M22 GABIONS — Mur en gabions / mur poids par lits","M23 ECRAN — Écran de soutènement — modèle de poutre sur ressorts"].map(x=><div className="card" key={x}><strong>{x}</strong></div>)}
       </div>
     </section>
 

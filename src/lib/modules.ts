@@ -570,6 +570,223 @@ export const MODULES: ModuleDefinition[] = [
       }
     ],
     "caution": "PRÉ-DIMENSIONNEMENT — Contrôle algébrique de pré-dimensionnement, non application automatique de la NF P 94-261. L'ingénieur justifie pl* équivalente, kp, facteurs, situations de calcul et profondeur; aucun calcul de tassement ni excentricité."
+  },
+  {
+    "code": "M21",
+    "slug": "slope-search",
+    "title": "STAB PRO",
+    "short": "Recherche de surfaces circulaires",
+    "description": "Exploration discrète de cercles sur profil topographique 2D et comparaison Bishop / Fellenius en sol homogène avec nappe horizontale facultative.",
+    "standards": [
+      "EN 1997-1"
+    ],
+    "fields": [
+      {
+        "name": "terrain",
+        "label": "Points du profil de gauche (amont) à droite (aval) : x (m); altitude (m)",
+        "type": "textarea",
+        "defaultValue": "0;10\n5;10\n15;2\n25;2"
+      },
+      {
+        "name": "gamma",
+        "label": "Poids volumique hors nappe",
+        "type": "number",
+        "unit": "kN/m³",
+        "defaultValue": 18
+      },
+      {
+        "name": "gammaSat",
+        "label": "Poids volumique saturé",
+        "type": "number",
+        "unit": "kN/m³",
+        "defaultValue": 20
+      },
+      {
+        "name": "phi",
+        "label": "Angle de frottement effectif",
+        "type": "number",
+        "unit": "°",
+        "defaultValue": 28
+      },
+      {
+        "name": "c",
+        "label": "Cohésion effective",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 8
+      },
+      {
+        "name": "waterElevation",
+        "label": "Altitude horizontale de la nappe (sous la cote minimale si sèche)",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": -100
+      },
+      {
+        "name": "minBase",
+        "label": "Altitude minimale autorisée des surfaces",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": -5
+      },
+      {
+        "name": "grid",
+        "label": "Nombre de positions de recherche (10–25)",
+        "type": "number",
+        "defaultValue": 18
+      },
+      {
+        "name": "sliceCount",
+        "label": "Nombre minimal de tranches (20–100)",
+        "type": "number",
+        "defaultValue": 50
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Recherche limitée au maillage discret, sol homogène, surface circulaire de gauche à droite, sans charges externes ni renfort. Ne garantit pas un minimum global et ne traite pas la circulation d'eau en régime transitoire, les couches faibles, le séisme ou les ruptures non circulaires."
+  },
+  {
+    "code": "M22",
+    "slug": "gabion-wall",
+    "title": "GABIONS",
+    "short": "Mur en gabions / mur poids par lits",
+    "description": "Géométrie par lits de gabions de largeur et densité distinctes, équilibre externe avec surcharge, nappe et sous-pression prescrite, contraintes de contact avec décollement.",
+    "standards": [
+      "EN 1997-1",
+      "NF P 94-281"
+    ],
+    "fields": [
+      {
+        "name": "courses",
+        "label": "Lits du bas vers le haut : largeur (m); hauteur (m); poids volumique apparent (kN/m³)",
+        "type": "textarea",
+        "defaultValue": "2;1;18\n1.5;1;18\n1;1;18"
+      },
+      {
+        "name": "phi",
+        "label": "Angle de frottement effectif du remblai",
+        "type": "number",
+        "unit": "°",
+        "defaultValue": 30
+      },
+      {
+        "name": "gammaDry",
+        "label": "Poids volumique du remblai hors nappe",
+        "type": "number",
+        "unit": "kN/m³",
+        "defaultValue": 18
+      },
+      {
+        "name": "gammaSat",
+        "label": "Poids volumique du remblai saturé",
+        "type": "number",
+        "unit": "kN/m³",
+        "defaultValue": 20
+      },
+      {
+        "name": "waterDepth",
+        "label": "Profondeur de nappe sous le sommet du mur",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 3
+      },
+      {
+        "name": "q",
+        "label": "Surcharge uniforme",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 10
+      },
+      {
+        "name": "baseFriction",
+        "label": "Coefficient de frottement de calcul à la base",
+        "type": "number",
+        "defaultValue": 0.55
+      },
+      {
+        "name": "heelUplift",
+        "label": "Pression de soulèvement prescrite au talon (nulle au pied)",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 0
+      },
+      {
+        "name": "qResistance",
+        "label": "Résistance de contact fournie par l'ingénieur",
+        "type": "number",
+        "unit": "kPa",
+        "defaultValue": 200
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Parement arrière vertical et aligné, fondation horizontale, base rigide, remblai horizontal sans cohésion, sans contrebutée. Ne traite pas la résistance des cages, interfaces entre lits, corrosion, déformations, drainage, stabilité globale, sismicité ni combinaisons normatives."
+  },
+  {
+    "code": "M23",
+    "slug": "elastic-screen",
+    "title": "ECRAN",
+    "short": "Écran de soutènement — modèle de poutre sur ressorts",
+    "description": "Éléments finis 1D de poutre Euler-Bernoulli encastrée au pied, charge latérale linéaire prescrite, ressorts Winkler dans la zone enterrée et ressort optionnel en tête.",
+    "standards": [
+      "EN 1997-1",
+      "NF P 94-282"
+    ],
+    "fields": [
+      {
+        "name": "length",
+        "label": "Longueur totale de l'écran",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 8
+      },
+      {
+        "name": "excavationDepth",
+        "label": "Profondeur du début des ressorts sous la tête",
+        "type": "number",
+        "unit": "m",
+        "defaultValue": 4
+      },
+      {
+        "name": "EI",
+        "label": "Rigidité en flexion EI pour la bande modélisée",
+        "type": "number",
+        "unit": "kN·m²",
+        "defaultValue": 100000
+      },
+      {
+        "name": "qHead",
+        "label": "Charge latérale linéique nette en tête",
+        "type": "number",
+        "unit": "kN/m",
+        "defaultValue": 0
+      },
+      {
+        "name": "qToe",
+        "label": "Charge latérale linéique nette en pied",
+        "type": "number",
+        "unit": "kN/m",
+        "defaultValue": 50
+      },
+      {
+        "name": "k",
+        "label": "Raideur Winkler par longueur et déplacement",
+        "type": "number",
+        "unit": "kN/m²",
+        "defaultValue": 10000
+      },
+      {
+        "name": "kHead",
+        "label": "Raideur du ressort de translation en tête",
+        "type": "number",
+        "unit": "kN/m",
+        "defaultValue": 0
+      },
+      {
+        "name": "elements",
+        "label": "Nombre d'éléments (8–60)",
+        "type": "number",
+        "defaultValue": 24
+      }
+    ],
+    "caution": "PRÉ-DIMENSIONNEMENT — Moteur élastique 1D à encastrement imposé en pied : l'ingénieur prescrit les pressions nettes et raideurs compatibles. Pas de calcul de fiche, butée limite, non-linéarité, décollement du sol, phasage, tirants multiples ni résistance structurelle. Ne constitue pas un solveur MEF géotechnique 2D."
   }
 ] as ModuleDefinition[]
 ];
