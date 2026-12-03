@@ -93,6 +93,7 @@ export function calculateModule(slug: string, raw: Record<string, unknown>) {
     case "geo-report": return calcGeoReport(raw);
     case "fem-drucker-prager": return calcFemConstruction(raw);
     case "fem-excavation": return calcFemConstruction(raw,true);
+    case "slope-gle": return calcSlopeGLE(raw);
     default: throw new Error("Module inconnu");
   }
 }
@@ -1416,4 +1417,132 @@ function calcFemConstruction(r:AdvancedInput,excavation=false){
   return {...advanced(excavation?"MEF CST non linéaire, Drucker-Prager associé, retrait d'éléments et relaxation":"MEF CST non linéaire, Drucker-Prager associé, chargement incrémental","Prototype : écrouissage positif, écoulement associé (dilatance potentiellement excessive), pas de coupure traction, eau, cap ni loi Mohr-Coulomb exacte. Contraintes initiales K0 et γ du sol sec. Vérifier sensibilité au maillage, paramètres, incréments, équilibre et comparaison externe. Aucun facteur de sécurité ni validation d'exécution.",{
     width_m:W,height_m:height,node_count:mesh.nodes.length,initial_triangle_count:all.length,initial_equilibrium_residual_kN_m:initialResidual,initial_area_m2:W*height,phase_count:phaseResults.length,newton_iterations:iterationsTotal,plastic_triangle_count:last.plastic_triangle_count,active_triangle_count:last.active_triangle_count,removed_triangle_count:last.removed_triangle_count,remaining_area_m2:last.remaining_area_m2,maximum_displacement_mm:last.maximum_displacement_mm,maximum_strain_norm:peakStrain,small_strain_warning:peakStrain>.02,tension_warning:phaseResults.some(p=>p.tension_triangle_count>0),phases:phaseResults,full_mohr_coulomb_completed:false,groundwater_coupling_completed:false,stability_factor_calculated:false,excavation_elements_deactivated:excavation,qualification_status:"prototype non qualifié"
   }),calculation_scope:"MEF 2D non linéaire expérimental ; aucun usage d'exécution sans qualification indépendante"};
+}
+
+/* M53 : complete-equilibrium slice solver on a prescribed polygon.
+   x right, y up, downward slide toward the right. External forces include
+   weights, vertical surcharge, prescribed pseudo-static force and point actions.
+   E_i horizontal compressive resultant; X_i=lambda*f_i*E_i. */
+type GleBoundary={x:number;top:number;base:number};
+type GleSlice={i:number;alpha:number;length:number;area:number;cx:number;cy:number;bx:number;by:number;weight:number;u:number;cohesion:number;phi:number;fx:number;fy:number;moment:number};
+type GleRow={i:number;normalEffective:number;normalTotal:number;shear:number;Eleft:number;Eright:number;Xleft:number;Xright:number;baseFx:number;baseFy:number;moment:number};
+type GleEval={F:number;lambda:number;force:number;vertical:number;moment:number;rows:GleRow[];shape:number[]};
+function calcSlopeGLE(r:AdvancedInput){
+  const data=inputRows(r,"profile",3).map(([x,t,b])=>({x:requiredNumber(x,"Abscisse",-1e7,1e7),top:requiredNumber(t,"Terrain",-1e5,1e5),base:requiredNumber(b,"Base",-1e5,1e5)}));
+  if(data.length<4||data.length>81||data.some((v,i)=>v.top<v.base||(i>0&&v.x-data[i-1].x<.001)))throw new Error("4 à 81 limites, abscisses strictement croissantes, terrain au-dessus de la base.");
+  const x0=data[0].x,y0=data[0].base,points:GleBoundary[]=data.map(p=>({x:p.x-x0,top:p.top-y0,base:p.base-y0})),span=points[points.length-1].x,n=points.length-1,kh=num(r,"kh",-1,1),kv=num(r,"kv",-.99,.99);
+  const props=inputRows(r,"properties",5);
+  if(props.length!==n)throw new Error("Une ligne de paramètres par tranche est obligatoire.");
+  const actions:{index:number;fx:number;fy:number;x:number;y:number;M:number}[]=[];
+  if(typeof r.actions!=="string"||!r.actions.trim())throw new Error("Actions obligatoires : NONE si absentes.");
+  if(r.actions.trim().toUpperCase()!=="NONE")for(const [i,fx,fy,x,y,M] of inputRows(r,"actions",6)){
+    const index=requiredNumber(i,"Numéro de tranche",1,n);
+    if(!Number.isInteger(index))throw new Error("Numéro de tranche entier requis.");
+    const xx=requiredNumber(x,"Position x",-1e7,1e7)-x0,yy=requiredNumber(y,"Altitude",-1e5,1e5)-y0;
+    const a=points[index-1],b=points[index];
+    if(xx<a.x-1e-8||xx>b.x+1e-8)throw new Error("Action hors de l'intervalle horizontal de sa tranche.");
+    const f=(xx-a.x)/(b.x-a.x),lo=a.base+f*(b.base-a.base),hi=a.top+f*(b.top-a.top);
+    if(yy<lo-1e-6||yy>hi+1e-6)throw new Error("Point d'application hors de sa tranche.");
+    actions.push({index:index-1,fx:requiredNumber(fx,"Fx",-1e9,1e9),fy:requiredNumber(fy,"Fy",-1e9,1e9),x:xx,y:yy,M:requiredNumber(M,"Couple",-1e10,1e10)});
+  }
+  const slices:GleSlice[]=props.map(([g,c,p,u,q],i)=>{
+    const a=points[i],b=points[i+1],w=b.x-a.x,poly=[[a.x,a.base],[b.x,b.base],[b.x,b.top],[a.x,a.top]],A2=poly.reduce((s,v,j)=>{const u=poly[(j+1)%4];return s+v[0]*u[1]-u[0]*v[1];},0),area=A2/2;
+    if(area<=1e-8)throw new Error("Tranche de surface nulle : "+(i+1));
+    let cx=0,cy=0;
+    for(let j=0;j<4;j++){const v=poly[j],u=poly[(j+1)%4],z=v[0]*u[1]-u[0]*v[1];cx+=(v[0]+u[0])*z;cy+=(v[1]+u[1])*z;}
+    cx/=3*A2;cy/=3*A2;
+    const gamma=requiredNumber(g,"γ moyen",0,40),cohesion=requiredNumber(c,"c'",0,1e6),phi=rad(requiredNumber(p,"φ'",0,55)),pore=requiredNumber(u,"u",0,1e6),surcharge=requiredNumber(q,"Surcharge",0,1e6),alpha=Math.atan2(a.base-b.base,w);
+    if(Math.abs(alpha)>rad(80))throw new Error("Angle de base supérieur à 80° : "+(i+1));
+    const length=Math.hypot(w,b.base-a.base),weight=gamma*area,bx=(a.x+b.x)/2,by=(a.base+b.base)/2;
+    let fx=kh*weight,fy=-weight*(1-kv)-surcharge*w,moment=-cx*weight*(1-kv)-cy*kh*weight-bx*surcharge*w;
+    for(const a of actions.filter(a=>a.index===i)){fx+=a.fx;fy+=a.fy;moment+=a.x*a.fy-a.y*a.fx+a.M;}
+    return {i,alpha,length,area,cx,cy,bx,by,weight,u:pore*length,cohesion,phi,fx,fy,moment};
+  });
+  const forceScale=Math.max(1,slices.reduce((s,v)=>s+Math.hypot(v.fx,v.fy)+v.u+v.cohesion*v.length,0)),extent=Math.max(1,span,...points.flatMap(p=>[Math.abs(p.top),Math.abs(p.base)])),momentScale=forceScale*extent,ftol=1e-9*forceScale,mtol=1e-8*momentScale;
+  function evaluate(F:number,lambda:number,shape:number[]):GleEval|null{
+    if(!(F>=.05&&F<=30&&Math.abs(lambda)<=1.5))return null;
+    let E=0,vertical=0,M=0;const rows:GleRow[]=[];
+    for(const s of slices){
+      const a=s.alpha,sin=Math.sin(a),cos=Math.cos(a),ll=lambda*shape[s.i],lr=lambda*shape[s.i+1],A=cos-lr*sin,B=sin+lr*cos,tf=Math.tan(s.phi)/F,cf=s.cohesion*s.length/F,den=A+tf*B;
+      if(den<=1e-8)return null;
+      const N=(-s.fy+lr*s.fx-(ll-lr)*E-s.u*A-cf*B)/den;
+      if(N< -ftol||!Number.isFinite(N))return null;
+      const ne=Math.max(0,N),P=ne+s.u,T=cf+tf*ne,bfx=P*sin-T*cos,bfy=P*cos+T*sin,Er=E+s.fx+bfx,localM=s.moment+s.bx*bfy-s.by*bfx;
+      if(!Number.isFinite(Er)||Math.abs(Er)>1e8*forceScale)return null;
+      rows.push({i:s.i,normalEffective:ne,normalTotal:P,shear:T,Eleft:E,Eright:Er,Xleft:ll*E,Xright:lr*Er,baseFx:bfx,baseFy:bfy,moment:localM});
+      vertical+=s.fy+bfy;M+=localM;E=Er;
+    }
+    return {F,lambda,force:E,vertical,moment:M,rows,shape};
+  }
+  function forceRoot(lambda:number,shape:number[]):GleEval|null{
+    let prev:GleEval|null=null;
+    for(let j=0;j<=120;j++){
+      const F=.05*Math.pow(30/.05,j/120),v=evaluate(Math.min(30,F),lambda,shape);
+      if(!v){prev=null;continue;}
+      if(Math.abs(v.force)<=ftol)return v;
+      if(prev&&prev.force*v.force<0){
+        let a=prev,b=v,valid=true;
+        for(let k=0;k<64;k++){
+          const mid=evaluate((a.F+b.F)/2,lambda,shape);
+          if(!mid){valid=false;break;}
+          if(Math.abs(mid.force)<=ftol)return mid;
+          if(mid.force*a.force<0)b=mid;else a=mid;
+        }
+        const best=Math.abs(a.force)<Math.abs(b.force)?a:b;
+        if(valid&&Math.abs(best.force)<=ftol)return best;
+      }prev=v;
+    }return null;
+  }
+  function describe(v:GleEval,name:string){
+    let I=0,maxLocalForce=0,maxLocalMoment=0;
+    const line:{boundary:number;x_m:number;horizontal_force_kN_m:number;vertical_force_kN_m:number;thrust_elevation_m:number|null;inside:boolean|null}[]=[{boundary:0,x_m:data[0].x,horizontal_force_kN_m:0,vertical_force_kN_m:0,thrust_elevation_m:null,inside:null}];
+    const issues:string[]=[];
+    for(let i=0;i<n;i++){
+      const row=v.rows[i],s=slices[i],p=points[i+1],E=row.Eright,lambda=v.lambda*v.shape[i+1];
+      I+=row.moment;
+      maxLocalForce=Math.max(maxLocalForce,Math.abs(row.Eleft-row.Eright+s.fx+row.baseFx),Math.abs(row.Xleft-row.Xright+s.fy+row.baseFy));
+      if(i===n-1){maxLocalMoment=Math.max(maxLocalMoment,Math.abs(I));line.push({boundary:i+1,x_m:data[i+1].x,horizontal_force_kN_m:E,vertical_force_kN_m:row.Xright,thrust_elevation_m:null,inside:null});continue;}
+      let y:number|null=null,inside:boolean|null=null;
+      if(E< -10*ftol)issues.push("Traction intertranches à la limite "+(i+1)+".");
+      if(Math.abs(E)<=10*ftol){
+        if(Math.abs(I)>mtol){issues.push("Moment non transmissible par effort intertranche nul à la limite "+(i+1)+".");maxLocalMoment=Math.max(maxLocalMoment,Math.abs(I));}
+      }else{
+        y=lambda*p.x-I/E;inside=y>=p.base-1e-7*extent&&y<=p.top+1e-7*extent;
+        if(!inside)issues.push("Ligne de poussée hors massif à la limite "+(i+1)+".");
+      }
+      if(row.normalEffective<=10*ftol)issues.push("Contact effectif nul ou quasi nul dans la tranche "+(i+1)+".");
+      line.push({boundary:i+1,x_m:data[i+1].x,horizontal_force_kN_m:E,vertical_force_kN_m:row.Xright,thrust_elevation_m:y===null?null:y+y0,inside});
+    }
+    if(v.rows[n-1].normalEffective<=10*ftol)issues.push("Contact effectif nul ou quasi nul dans la dernière tranche.");
+    if(Math.abs(v.force)>10*ftol||Math.abs(v.vertical)>10*ftol||Math.abs(v.moment)>mtol||maxLocalForce>10*ftol||maxLocalMoment>mtol)issues.push("Résidus d'équilibre hors tolérance.");
+    return {method:name,equilibrium_converged:true,admissible:issues.length===0,factor_of_safety:issues.length===0?round(v.F,8):null,equilibrium_candidate_factor:round(v.F,8),lambda:round(v.lambda,8),force_residual_kN_m:v.force,vertical_residual_kN_m:v.vertical,moment_residual_kNm_m:v.moment,maximum_slice_force_residual_kN_m:maxLocalForce,issues,thrust_line:line,slices:v.rows.map((row,i)=>({slice:i+1,normal_effective_kN_m:round(row.normalEffective,8),normal_total_kN_m:round(row.normalTotal,8),mobilized_shear_kN_m:round(row.shear,8),pore_force_kN_m:round(slices[i].u,8),E_left_kN_m:round(row.Eleft,8),E_right_kN_m:round(row.Eright,8)}))};
+  }
+  function solveMethod(name:string,shape:number[]){
+    // First check the zero-inclination case (parallel-block degeneration).
+    const zero=forceRoot(0,shape);
+    if(zero&&Math.abs(zero.moment)<=mtol){const z=describe(zero,name);if(z.admissible)return z;}
+    const candidates:GleEval[]=[];if(zero&&Math.abs(zero.moment)<=mtol)candidates.push(zero);
+    let prev:GleEval|null=null;
+    for(let j=0;j<=60;j++){
+      const lambda=-1.5+3*j/60,v=forceRoot(lambda,shape);
+      if(!v){prev=null;continue;}
+      if(Math.abs(v.moment)<=mtol)candidates.push(v);
+      if(prev&&prev.moment*v.moment<0){
+        let a=prev,b=v;
+        for(let k=0;k<60;k++){
+          const mid=forceRoot((a.lambda+b.lambda)/2,shape);
+          if(!mid)break;
+          if(Math.abs(mid.moment)<=mtol){candidates.push(mid);break;}
+          if(mid.moment*a.moment<0)b=mid;else a=mid;
+        }
+      }prev=v;
+    }
+    if(!candidates.length)return {method:name,equilibrium_converged:false,admissible:false,factor_of_safety:null,equilibrium_candidate_factor:null,lambda:null,force_residual_kN_m:null,vertical_residual_kN_m:null,moment_residual_kNm_m:null,maximum_slice_force_residual_kN_m:null,issues:["Aucun équilibre convergent trouvé dans la recherche bornée ; revoir surface, paramètres ou actions."],thrust_line:[],slices:[]};
+    const described=candidates.map(v=>describe(v,name)).sort((a,b)=>Number(b.admissible)-Number(a.admissible)||a.issues.length-b.issues.length||Math.abs(a.lambda)-Math.abs(b.lambda));
+    return described[0];
+  }
+  const sp=solveMethod("Spencer",points.map(()=>1)),mp=solveMethod("Morgenstern-Price demi-sinus",points.map(p=>Math.sin(Math.PI*p.x/span)));
+  return advanced("Équilibre complet des tranches : Spencer et Morgenstern-Price demi-sinus","Surface polygonale imposée, forces intertranches parallèles ou fonction demi-sinus. Recherche bornée F∈[0,05;30], λ∈[−1,5;1,5] ; pas d'exhaustivité des racines. Pressions d'eau moyennes prescrites sur base, pas de pression verticale d'interface distincte. Un résultat inadmissible n'est pas une justification de stabilité.",{
+    slice_count:n,profile:data,slice_geometry:slices.map(s=>({slice:s.i+1,area_m2:round(s.area,8),weight_kN_m:round(s.weight,8),base_angle_deg:round(s.alpha*180/Math.PI,8),centroid_x_m:s.cx+x0,centroid_elevation_m:s.cy+y0,base_x_m:s.bx+x0,base_elevation_m:s.by+y0})),kh,kv,spencer:sp,morgenstern_price:mp,both_admissible:sp.admissible&&mp.admissible,critical_surface_search_performed:false,safety_conclusion_generated:false,search_bounds:{factor_min:.05,factor_max:30,lambda_min:-1.5,lambda_max:1.5},synthetic_weight_warning:slices.some(s=>s.weight===0)
+  });
 }

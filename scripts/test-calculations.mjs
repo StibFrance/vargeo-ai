@@ -297,3 +297,34 @@ assert.throws(()=>calculateModule("fem-drucker-prager",{...nonlinear,layers:"S;2
 console.log("M51/M52 : retour plastique cône/sommet, compression analytique, raffinement, équilibre K0 et excavation par retrait d'éléments OK.");
 
 }
+
+{
+// Independent planar equilibrium and manufactured non-circular equilibrium.
+// Planar homogeneous dry block with no interslice force: F=tan(phi)/tan(alpha).
+const planar={profile:"0;5;3\n1;4.5;2.5\n2;4;2\n3;3.5;1.5",properties:"20;0;30;0;0\n20;0;30;0;0\n20;0;30;0;0",kh:0,kv:0,actions:"NONE"};
+const r=calculateModule("slope-gle",planar);
+for(const s of [r.spencer,r.morgenstern_price]){assert.ok(s.admissible,JSON.stringify(s.issues));near(s.factor_of_safety,Math.tan(Math.PI/6)/.5,1e-6);near(s.force_residual_kN_m,0,1e-6);near(s.moment_residual_kNm_m,0,1e-5);}
+const wet=calculateModule("slope-gle",{...planar,properties:"20;0;30;5;0\n20;0;30;5;0\n20;0;30;5;0"});
+const slope=Math.atan(.5),L=Math.hypot(1,.5),expected=(40*Math.cos(slope)-5*L)*Math.tan(Math.PI/6)/(40*Math.sin(slope));
+near(wet.spencer.factor_of_safety,expected,1e-6);
+// Construct a non-circular exact solution, known internal forces and thrust
+// heights, using externally prescribed forces/couples. Zero gravity is only
+// for the manufactured benchmark, not a physical field scenario.
+function manufacturedGLE(isMP){
+  const b=[3,2.7,2.1,2],E=[0,20,30,0],lambda=.2,F=1.5,N=100,tan=Math.tan(Math.PI/6),xs=[0,1,2,3],shape=xs.map(x=>isMP?Math.sin(Math.PI*x/3):1),A=[];
+  for(let i=0;i<3;i++){
+    const a=Math.atan(b[i]-b[i+1]),T=N*tan/F,bx=N*Math.sin(a)-T*Math.cos(a),by=N*Math.cos(a)+T*Math.sin(a),x=i+.5,y=(b[i]+b[i+1])/2;
+    const xl=lambda*shape[i]*E[i],xr=lambda*shape[i+1]*E[i+1],fx=E[i+1]-E[i]-bx,fy=xr-xl-by;
+    const IL=lambda*shape[i]*i*E[i]-(b[i]+1)*E[i],IR=lambda*shape[i+1]*(i+1)*E[i+1]-(b[i+1]+1)*E[i+1];
+    const M=IR-IL-(x*(fy+by)-y*(fx+bx));
+    A.push([i+1,fx,fy,x,y,M].join(";"));
+  }
+  return {...planar,profile:b.map((y,i)=>[i,y+2,y].join(";")).join("\n"),properties:"0;0;30;0;0\n0;0;30;0;0\n0;0;30;0;0",actions:A.join("\n")};
+}
+const exactSp=calculateModule("slope-gle",manufacturedGLE(false)).spencer;
+assert.ok(exactSp.admissible,JSON.stringify(exactSp.issues));near(exactSp.factor_of_safety,1.5,1e-5);near(exactSp.lambda,.2,1e-5);near(exactSp.thrust_line[1].horizontal_force_kN_m,20,.001);near(exactSp.thrust_line[1].thrust_elevation_m,3.7,.001);
+const exactMp=calculateModule("slope-gle",manufacturedGLE(true)).morgenstern_price;
+assert.ok(exactMp.admissible,JSON.stringify(exactMp.issues));near(exactMp.factor_of_safety,1.5,1e-5);near(exactMp.lambda,.2,1e-5);
+assert.throws(()=>calculateModule("slope-gle",{...planar,properties:"20;0;30;0;0"}),/paramètres par tranche/);
+console.log("M53 : Spencer/Morgenstern-Price, bloc analytique sec/immergé et solution polygonale manufacturée avec ligne de poussée OK.");
+}

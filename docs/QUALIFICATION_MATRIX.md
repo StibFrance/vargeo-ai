@@ -96,3 +96,5 @@ M41 est une loi scalaire locale et non un solveur MEF élastoplastique. M42 ne s
 | M52 FEM EXCAVATION | Surface restante 24 m², poids/réaction 480 kN/m, retrait d'éléments, γ=0 | Non signée |
 
 La matrice précédente reste historique (M1–M50). Les scripts sont étendus à 52 modules, migrations à 13 fichiers. M51–M52 nécessitent une qualification externe spécifique : essais triaxiaux et chemins de contrainte indépendants, tangente par différences finies, convergence en cas plastique non homogène, stress initial, comparaison des phases à un solveur tiers. Les limitations de loi, géométrie, eau et soutènement sont explicites.
+
+M53 : bloc plan sec et avec pression de base, cas polygonaux manufacturés F=1,5 et λ=0,2, poussée et équilibre vérifiés ; contre-vérification distincte et intégration étendues à 53 modules. Qualification externe non signée.

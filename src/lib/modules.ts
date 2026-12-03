@@ -2427,7 +2427,51 @@ export const MODULES: ModuleDefinition[] = [
       }
     ],
     "caution": "PROTOTYPE NUMÉRIQUE NON QUALIFIÉ — Fouille intérieure rectangulaire non soutenue dans un massif sec, étapes de retrait réellement modélisées. Même loi associée et limitations que M51. Les forces équivalentes de libération des contraintes sont progressivement retirées pour convergence ; ce trajet numérique n'est pas un mode opératoire de chantier. Pas de paroi, tirant, contact, eau, phasage de pose d'ouvrages, ni facteur de sécurité global. Ne pas utiliser pour justifier une excavation réelle sans qualification."
-  }
+  },
+{
+  "code": "M53",
+  "slug": "slope-gle",
+  "title": "STAB GLE",
+  "short": "Stabilité polygonale — Spencer et Morgenstern-Price",
+  "description": "Équilibre complet des forces et moments sur une surface polygonale prescrite, caractéristiques et pressions d'eau par tranche, charges et efforts extérieurs, ligne de poussée et comparaison des deux fonctions intertranches.",
+  "standards": [
+    "EN 1997-1",
+    "EN 1997-2"
+  ],
+  "fields": [
+    {
+      "name": "profile",
+      "label": "Limites verticales des tranches : x (m); altitude surface (m); altitude base (m)",
+      "type": "textarea",
+      "defaultValue": "0;5;3\n1;4.5;2.5\n2;4;2\n3;3.5;1.5"
+    },
+    {
+      "name": "properties",
+      "label": "Une ligne par tranche : γ moyen (kN/m³); c' (kPa); φ' (°); u moyen à la base (kPa); surcharge verticale (kPa)",
+      "type": "textarea",
+      "defaultValue": "20;0;30;0;0\n20;0;30;0;0\n20;0;30;0;0"
+    },
+    {
+      "name": "kh",
+      "label": "Coefficient pseudo-statique horizontal vers la droite",
+      "type": "number",
+      "defaultValue": 0
+    },
+    {
+      "name": "kv",
+      "label": "Coefficient pseudo-statique vertical positif vers le haut",
+      "type": "number",
+      "defaultValue": 0
+    },
+    {
+      "name": "actions",
+      "label": "Actions prescrites : n° tranche; Fx (kN/m); Fy vers le haut (kN/m); x (m); altitude (m); couple positif antihoraire (kNm/m), ou NONE",
+      "type": "textarea",
+      "defaultValue": "NONE"
+    }
+  ],
+  "caution": "PRÉ-DIMENSIONNEMENT NON QUALIFIÉ — Glissement supposé vers la droite, surface polygonale imposée, tranches verticales, paramètres de base et pression interstitielle fournis. Spencer : inclinaison constante des efforts intertranches ; Morgenstern-Price : fonction demi-sinusoïdale. Résolution bornée et non exhaustive. Forces intertranches nettes, pas de calcul séparé de l'eau sur interfaces verticales ou des ancrages. Extrémités libres (pas d'eau externe sauf action explicite). Un candidat d'équilibre avec traction intertranches, poussée hors tranche ou perte de contact n'est pas admissible. Aucune recherche automatique de surface critique ni conformité normative."
+}
 ] as ModuleDefinition[]
 ];
 

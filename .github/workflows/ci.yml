@@ -43,11 +43,11 @@ jobs:
         run: npm run typecheck
       - name: Calculation tests
         run: npm run test:calculations
-      - name: Qualification numerical cross-check (52 modules)
+      - name: Qualification numerical cross-check (53 modules)
         run: npm run test:qualification
       - name: DOCX tests
         run: npm run test:docx
       - name: Build
         run: npm run build
-      - name: Integration HTTP and isolated PostgreSQL (52 modules)
+      - name: Integration HTTP and isolated PostgreSQL (53 modules)
         run: npm run test:integration

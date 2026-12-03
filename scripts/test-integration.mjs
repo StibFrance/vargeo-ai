@@ -27,10 +27,10 @@ try{
     const legacy=(await upgrade.query("INSERT INTO analyses(module_code,title,inputs,outputs) VALUES('M9','LEGACY','{}','{\"sentinel\":123}') RETURNING id")).rows[0].id;
     await migrate(upgradeUrl.toString());await migrate(upgradeUrl.toString());
     const preserved=(await upgrade.query("SELECT outputs FROM analyses WHERE id=$1",[legacy])).rows[0];assert.equal(preserved.outputs.sentinel,123);
-    await upgrade.query("INSERT INTO analyses(module_code,title,inputs,outputs) VALUES('M52','TEST','{}','{}')");
-    await assert.rejects(upgrade.query("INSERT INTO analyses(module_code,title,inputs,outputs) VALUES('M53','TEST','{}','{}')"),/check constraint/i);
+    await upgrade.query("INSERT INTO analyses(module_code,title,inputs,outputs) VALUES('M53','TEST','{}','{}')");
+    await assert.rejects(upgrade.query("INSERT INTO analyses(module_code,title,inputs,outputs) VALUES('M54','TEST','{}','{}')"),/check constraint/i);
   }finally{await upgrade.end();}
-  console.log("Upgrade M9→M52 et conservation des analyses : OK");
+  console.log("Upgrade M9→M53 et conservation des analyses : OK");
   await migrate(conn);await migrate(conn);
   const migrationCount=(await readdir(new URL("../db/",import.meta.url))).filter(x=>/^\d+.*\.sql$/.test(x)).length;
   assert.equal(Number((await client.query("SELECT count(*) n FROM schema_migrations")).rows[0].n),migrationCount);
@@ -83,9 +83,9 @@ try{
   await request("/api/analyses/"+note.analysisId+"/note",{cookie:customer,expected:403});
   await request("/api/analyses/"+note.analysisId+"/note",{expected:401});
   console.log("HTTP+DB M50, sélection serveur, HTML sécurisé et cloisonnement OK");
-  assert.equal(ids.size,52);
-  const distinct=(await client.query("SELECT count(DISTINCT module_code) n FROM analyses WHERE project_id=$1",[project])).rows[0].n;assert.equal(Number(distinct),52);
-  const audit=(await client.query("SELECT count(*) n FROM audit_log WHERE organization_id=$1 AND action='calculate' AND entity_id=ANY($2::text[])",[orgA,[...ids.values()]])).rows[0].n;assert.equal(Number(audit),52);
+  assert.equal(ids.size,53);
+  const distinct=(await client.query("SELECT count(DISTINCT module_code) n FROM analyses WHERE project_id=$1",[project])).rows[0].n;assert.equal(Number(distinct),53);
+  const audit=(await client.query("SELECT count(*) n FROM audit_log WHERE organization_id=$1 AND action='calculate' AND entity_id=ANY($2::text[])",[orgA,[...ids.values()]])).rows[0].n;assert.equal(Number(audit),53);
   // Technician can create a case, but only engineer can validate.
   const techCalc=await(await request(calcPath,{method:"POST",cookie:tech,body:{inputs:valid,projectId:second}})).json();
   await request("/api/analyses/"+techCalc.analysisId+"/validate",{method:"POST",cookie:tech,expected:403});
@@ -99,7 +99,7 @@ try{
   const section=report.sections.find(s=>s.key==="calculations");assert.equal(section.content[0].analysis_id,techCalc.analysisId);assert.equal(section.content[0].calculation_version,"2.5.1-pre");
   await request("/api/auth/logout",{method:"POST",cookie:tech,expected:303});
   await request(calcPath,{method:"POST",cookie:tech,body:{inputs:valid},expected:401});
-  console.log("Intégration : 52/52 modules, migrations, audit, rôles, cloisonnement, validation, note M50, rapport et DOCX, déconnexion OK");
+  console.log("Intégration : 53/53 modules, migrations, audit, rôles, cloisonnement, validation, note M50, rapport et DOCX, déconnexion OK");
 }finally{
   if(server)server.kill("SIGTERM");
   await client.end();

@@ -6,7 +6,7 @@
 
 | Domaine GEO5 | VarGéo.AI existant | Priorité d'écart |
 |---|---|---|
-| Stabilité des pentes, écoulement et roches | M13/M15/M21/M31/M36 | P0 surfaces non circulaires, couches, couplage pression interstitielle, Spencer/Morgenstern-Price, renforcement, coins rocheux |
+| Stabilité des pentes, écoulement et roches | M13/M15/M21/M31/M36/M53 | P0 recherche critique non circulaire, génération multicouche des tranches, couplage pression interstitielle, renforcement, coins rocheux |
 | Écrans — conception et vérification, pieux stabilisateurs | M10/M23/M26/M27/M51/M52 | P0 géométrie libre, butée limite, étapes d'appuis et tirants, p-y, fiche libre, interaction réellement couplée |
 | Murs poids, gabions, cantilever, maçonnés, préfabriqués, blocs, renforcés, cloués | M4/M18/M22/M26 | P0 vérifications internes, externes, structurelles, stabilité composée, catalogues génériques traçables |
 | Semelles, semelles CPT | M3/M17/M20/M29/M35 | P0 facteurs normatifs et résistances par méthode/version, calculs CPT calibrés, charges inclinées et moments, tassements différentiels |
@@ -30,3 +30,5 @@
 5. Qualification individuelle signée, revue de sécurité, recette préproduction. Un prototype ne compte pas comme équivalent à un produit qualifié.
 
 M51 et M52 constituent une première réduction réelle des écarts P0, sans combler l'ensemble. Le verdict « supérieur à GEO5 » reste non démontré tant que les portes ne sont pas franchies sur une matrice de scénarios comparable.
+
+M53 réduit l'écart de formulation des équilibres limites sur surfaces imposées (Spencer/Morgenstern-Price). La recherche automatique non circulaire et le couplage avec l'hydraulique restent ouverts.

@@ -128,3 +128,5 @@ Contrôles des données héritées, clarification E/Em, correction de la poussé
 | M52 FEM EXCAVATION | Retrait d'éléments réellement appliqué par phase, forces de libération, mémoire plastique, bilan de poids et réactions | Pose de parois, appuis, ancrages, eau, excavation géométrie libre, stabilité globale |
 
 52 modules ; M51–M52 expérimentaux. La couverture concurrentielle est suivie dans GEO5_COMPETITIVE_ROADMAP.md ; aucune équivalence globale ou supériorité vérifiée à ce stade.
+
+M53 STAB GLE : Spencer/Morgenstern-Price, tranches verticales sur surface polygonale imposée, pore et résistance par tranche, actions, fermeture forces/moments et ligne de poussée. Écart résiduel : recherche critique libre, géométrie des couches et eau calculées automatiquement, renforcements intégrés, cas externes et qualification. 53 modules.
