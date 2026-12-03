@@ -32,3 +32,10 @@
 M51 et M52 constituent une première réduction réelle des écarts P0, sans combler l'ensemble. Le verdict « supérieur à GEO5 » reste non démontré tant que les portes ne sont pas franchies sur une matrice de scénarios comparable.
 
 M53 réduit l'écart de formulation des équilibres limites sur surfaces imposées (Spencer/Morgenstern-Price). La recherche automatique non circulaire et le couplage avec l'hydraulique restent ouverts.
+
+### Critères mesurables pour les prochaines portes
+
+- Exactitude : écarts relatifs et absolus par grandeur (déplacement, contrainte, débit, facteur de sécurité), tolérance définie par le contrôleur avant comparaison ; aucun pourcentage global masquant une erreur locale.
+- Robustesse : convergence en raffinement de maillage/incréments, refus des entrées hors domaine, bilan de forces/flux ; suivi de chaque anomalie bloquante.
+- Interopérabilité : import/export aller-retour sur jeux de données documentés, contrôle des unités, références spatiales et provenance.
+- Productivité : chronométrer le même dossier anonymisé du terrain au rapport relu, avec mêmes hypothèses, contrôle des corrections manuelles et temps de formation. Ne publier un avantage chiffré qu'après mesure reproductible.

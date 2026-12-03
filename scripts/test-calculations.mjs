@@ -328,3 +328,31 @@ assert.ok(exactMp.admissible,JSON.stringify(exactMp.issues));near(exactMp.factor
 assert.throws(()=>calculateModule("slope-gle",{...planar,properties:"20;0;30;0;0"}),/paramètres par tranche/);
 console.log("M53 : Spencer/Morgenstern-Price, bloc analytique sec/immergé et solution polygonale manufacturée avec ligne de poussée OK.");
 }
+
+{
+  // Independent finite difference check of the algorithmic tangent.
+  const mat={G:5000,K:10000,a:.3,k:10,H:1000},old={stress:[-50,-50,-50,0],hard:0,branch:"elastic"},eps=[0,0,0,.04];
+  const p=moduleObject.exports.druckerPragerStep(mat,old,eps);
+  const h=1e-7,ids=[0,1,3];
+  for(let j=0;j<3;j++){
+    const plus=[...eps],minus=[...eps];plus[ids[j]]+=h;minus[ids[j]]-=h;
+    const a=moduleObject.exports.druckerPragerStep(mat,old,plus,false),b=moduleObject.exports.druckerPragerStep(mat,old,minus,false);
+    for(let i=0;i<3;i++){const fd=(a.stress[ids[i]]-b.stress[ids[i]])/(2*h);near(p.tangent[i][j],fd,Math.max(.002,Math.abs(fd)*1e-5));}
+  }
+  // Patch load, cross-solver comparison on the common linear domain.
+  const patch={width:8,nx:8,loadStart:2,loadEnd:6,pressure:50};
+  const elastic=calculateModule("fem-plane-strain",{...patch,layers:"S;4;20;0.25;4"});
+  const nonlinear=calculateModule("fem-drucker-prager",{...patch,layers:"S;4;20;0.25;0;1000;1;0;1;4",steps:3});
+  assert.equal(nonlinear.plastic_triangle_count,0);
+  const final=nonlinear.phases.at(-1);
+  assert.equal(final.nodes.length,elastic.nodes.length);
+  for(let i=0;i<final.nodes.length;i++){near(final.nodes[i].ux_mm,elastic.nodes[i].ux_mm,.00002);near(final.nodes[i].uz_down_mm,elastic.nodes[i].uz_down_mm,.00002);}
+  // Excavation crosses layer interface and uses depths absent from the base mesh.
+  const excavation=calculateModule("fem-excavation",{width:8,nx:8,layers:"A;1.5;30;0.25;30;100;5;18;0.6;3\nB;2.5;40;0.25;30;100;5;22;0.6;5",excavStart:2,excavEnd:6,phases:"A;0.7;0\nB;2.3;10",substeps:3});
+  const end=excavation.phases.at(-1);
+  near(end.removed_area_m2,9.2,1e-6);near(end.remaining_weight_kN_m,477.6,1e-6);near(end.applied_surface_load_kN_m,40);near(end.bottom_vertical_reaction_kN_m,-517.6,.001);
+  // No admissible factor when the water force exceeds the total normal force.
+  const bad=calculateModule("slope-gle",{profile:"0;5;3\n1;4.5;2.5\n2;4;2\n3;3.5;1.5",properties:"20;0;30;100;0\n20;0;30;100;0\n20;0;30;100;0",kh:0,kv:0,actions:"NONE"});
+  assert.equal(bad.spencer.factor_of_safety,null);assert.equal(bad.morgenstern_price.factor_of_safety,null);
+  console.log("V3: tangente plastique par différences finies, comparaison M30/M51, fouille multicouche et refus de perte de contact OK.");
+}

@@ -1312,7 +1312,7 @@ function calcFemConstruction(r:AdvancedInput,excavation=false){
     stages=Array.from({length:steps},(_,i)=>({name:"Charge "+(i+1),depth:0,q:q*(i+1)/steps,steps:1}));
   }
   const mesh=makeMesh(W,nx,layers,excavation?[left,right]:[],excavation?stages.map(s=>s.depth):[]);
-  if(mesh.nodes.length>550)throw new Error("Maillage non linéaire limité à 550 nœuds.");
+  if(mesh.nodes.length>550||mesh.nodes.length*stages.length>2500)throw new Error("Maillage non linéaire limité à 550 nœuds et 2500 nœuds cumulés sur les phases ; réduire le nombre de phases ou les divisions.");
   const nd=mesh.nodes.length*2,all=mesh.tris.map((_,i)=>i);
   const elements=mesh.tris.map(t=>({...t,ids2:t.ids.flatMap(i=>[2*i,2*i+1]),B:[[t.b[0],0,t.b[1],0,t.b[2],0],[0,t.c[0],0,t.c[1],0,t.c[2]],[t.c[0],t.b[0],t.c[1],t.b[1],t.c[2],t.b[2]]],x:t.ids.reduce((s,i)=>s+mesh.nodes[i].x,0)/3,z:t.ids.reduce((s,i)=>s+mesh.nodes[i].z,0)/3}));
   const stressAt=(layer:number,z:number)=>{

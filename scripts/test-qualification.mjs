@@ -70,3 +70,11 @@ for(let i=1;i<=53;i++){
   passed++;console.log(code+" "+m.title+" : contrôle de référence + déterminisme + entrée vide OK");
 }
 console.log("QUALIFICATION NUMERIQUE INTERNE : "+passed+"/53. Pas de qualification métier externe ni de signature.");
+
+for(const code of ["M51","M52","M53"]){
+  const m=byCode[code],inputs=Object.fromEntries(m.fields.map(f=>[f.name,f.defaultValue]));
+  const result=calculateModule(m.slug,inputs);assertFinite(result);
+  if(code==="M53")assert.ok(result.both_admissible);
+  else assert.ok(result.phases.length>0&&result.phases.every(p=>Math.abs(p.vertical_balance_kN_m)<.01));
+  console.log(code+" : scénario prérempli de démonstration vérifié.");
+}

@@ -27,6 +27,7 @@ try{
     const legacy=(await upgrade.query("INSERT INTO analyses(module_code,title,inputs,outputs) VALUES('M9','LEGACY','{}','{\"sentinel\":123}') RETURNING id")).rows[0].id;
     await migrate(upgradeUrl.toString());await migrate(upgradeUrl.toString());
     const preserved=(await upgrade.query("SELECT outputs FROM analyses WHERE id=$1",[legacy])).rows[0];assert.equal(preserved.outputs.sentinel,123);
+    await upgrade.query("INSERT INTO analyses(module_code,title,inputs,outputs) VALUES('M52','TEST-52','{}','{}')");
     await upgrade.query("INSERT INTO analyses(module_code,title,inputs,outputs) VALUES('M53','TEST','{}','{}')");
     await assert.rejects(upgrade.query("INSERT INTO analyses(module_code,title,inputs,outputs) VALUES('M54','TEST','{}','{}')"),/check constraint/i);
   }finally{await upgrade.end();}

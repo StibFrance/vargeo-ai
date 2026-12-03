@@ -98,3 +98,5 @@ M41 est une loi scalaire locale et non un solveur MEF élastoplastique. M42 ne s
 La matrice précédente reste historique (M1–M50). Les scripts sont étendus à 52 modules, migrations à 13 fichiers. M51–M52 nécessitent une qualification externe spécifique : essais triaxiaux et chemins de contrainte indépendants, tangente par différences finies, convergence en cas plastique non homogène, stress initial, comparaison des phases à un solveur tiers. Les limitations de loi, géométrie, eau et soutènement sont explicites.
 
 M53 : bloc plan sec et avec pression de base, cas polygonaux manufacturés F=1,5 et λ=0,2, poussée et équilibre vérifiés ; contre-vérification distincte et intégration étendues à 53 modules. Qualification externe non signée.
+
+La migration 012 de M52 est conservée et 013 ajoute M53, soit 14 fichiers de migrations ; la recette vérifie les deux codes. Contrôles complémentaires : tangente par différences finies, comparaison M30/M51, fouille multicouche, scénarios de démonstration et rejet d'un facteur sans contact. Les tests de démonstration ne sont pas un corpus de qualification métier.
